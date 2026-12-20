@@ -46,14 +46,23 @@ mapping, firmware and calibration.
   - GC5005 runs at 30 fps when exposure is short; in dim light the AGC
     extends exposure and the sensor drops to ~24 fps, as expected.
     The 2592x1944 (5 MP) mode is not validated and stays hidden.
-- `libcamera/`: Fedora libcamera 0.7.2 rebuilt as release `6.ipu4.3` with:
+- `libcamera/`: Fedora libcamera 0.7.2 rebuilt as release `6.ipu4.7` with:
   - `intel-ipu4` / `intel-ipu4-isys` simple-pipeline support,
   - GC2355/GC5005 gain helpers,
   - full-frame-only software ISP output (avoids cropped/zoomed previews),
   - GC2355/GC5005 static sensor properties (pixel size, control delays),
   - per-sensor simple-IPA tuning files `gc2355.yaml` and `gc5005.yaml`
-    with CCM matrices for warm (2856 K) and daylight (6500 K) lighting,
-    installed in `/usr/share/libcamera/ipa/simple/`.
+    with initial AWB gains, zero initial black level, and CCM matrices for
+    warm (2856 K) and daylight (6500 K) lighting, installed in
+    `/usr/share/libcamera/ipa/simple/`,
+  - errored raw frames are dropped instead of completing requests with
+    uninitialised, corrupted buffers (fixes Kamoso freezing on black/white
+    frames and PipeWire “Buffer corrupted” stalls),
+  - the first eight GC2355/GC5005 frames are discarded while the sensor and
+    CSI-2 link settle, so the first visible frame has stable colours instead
+    of magenta/green corruption,
+  - initial ISP parameters (AWB gains, CCM, gamma, black level) are prepared
+    before the first frame instead of after a few frames.
 - `kamoso/`: Fedora Kamoso 26.12.0 rebuild (`1.ipu4.3`) with a camera selector in the
   effects drawer, a **Switch Camera** toolbar action, stable camera IDs, and
   no horizontal mirroring for the back camera.

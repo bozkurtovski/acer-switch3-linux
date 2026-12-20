@@ -29,7 +29,7 @@ version, so rebuild them after every kernel update.
 | Firmware / ABI | Original Acer Windows CPD firmware (`fw_pkg_date 0x20171122`) with the old IPU4 wire ABI: two queue types (proxy + message), legacy send tokens, old stream/frame config layouts and 8 message queues. |
 | Kernel driver | Patched `Kleist/ipu4-driver`: ACPI bridge/CAM5+CAM3 mapping, MCLK setup, legacy firmware ABI support, silent ISYS reset, and an active-buffer drain before `STREAM_FLUSH` to avoid missing `STREAM_FLUSH_ACK` timeouts. |
 | Sensors | Out-of-tree V4L2 drivers for GC2355 and GC5005: exposure, analogue gain, blanking, orientation/rotation; GC5005 hardware HFLIP/VFLIP and correct Bayer-order reporting for its 180° mounting. |
-| libcamera | Fedora libcamera 0.7.2 rebuilt with patches: IPU4 simple-pipeline support, GC2355/GC5005 gain helpers, full-frame software-ISP output (no cropped preview), static sensor properties, and per-sensor tuning YAML files with CCM. |
+| libcamera | Fedora libcamera 0.7.2 rebuilt with patches: IPU4 simple-pipeline support, GC2355/GC5005 gain helpers, full-frame software-ISP output (no cropped preview), static sensor properties, per-sensor tuning YAML files with initial AWB gains and CCM, dropping of errored/initial warm-up frames, and initial ISP parameters prepared before the first frame. |
 | Kamoso | Fedora Kamoso 26.12.0 rebuilt with a camera selector (toolbar + effects drawer), stable camera IDs, and no mirroring for the back camera. |
 | Zoom / V4L2 apps | `v4l2loopback` virtual devices `Acer_Front` (`/dev/video50`) and `Acer_Back` (`/dev/video51`), fed on demand from libcamera via `virtual-camera-manager.py`; idle placeholders keep CPU low and cameras suspended. |
 | Desktop integration | WirePlumber hides raw IPU4 and loopback nodes so PipeWire/GStreamer apps see only the two libcamera cameras; udev skips `v4l_id` on raw IPU4 nodes and hides them from GStreamer. |
@@ -120,9 +120,10 @@ Run `install-persistent.sh` to install them into
 
 This downloads Fedora's libcamera 0.7.2 SRPM, applies the project patches
 (`2001` IPU4 simple pipeline, `2002` sensor helpers, `2003` full-frame output,
-`2004` tuning + static sensor properties), builds the RPMs serially, and
-upgrades `libcamera`, `libcamera-ipa` and `libcamera-tools` (release
-`6.ipu4.3` at the time of writing).
+`2004` tuning + static sensor properties, `2005` drop errored/warm-up frames,
+`2006` initial ISP parameters), builds the RPMs serially, and upgrades
+`libcamera`, `libcamera-ipa` and `libcamera-tools` (release `6.ipu4.7` at the
+time of writing).
 
 Patches are in `libcamera/`.
 
@@ -251,7 +252,10 @@ back to `suspended` and the Plasma tray camera icon disappears.
   (~24 fps). This is normal sensor behavior rather than a PLL error.
 - **GC5005 5 MP mode:** 2592x1944 register table exists in
   `drivers/gc5005_regs.h` but is not validated and stays hidden.
-- **GC2355 first frame:** can be dark while exposure settles.
+- **Startup warm-up:** the first eight GC2355/GC5005 raw frames are dropped
+  by libcamera while the sensor and CSI-2 link settle; this hides the
+  initial corrupted/colour-shifted frames that previously caused Kamoso
+  freezes and magenta/green flashes.
 - **Raw IPU4 nodes:** `/dev/video0..47` still exist and appear in
   `v4l2-ctl --list-devices`; they are hidden from WirePlumber/GStreamer.
   Direct-V4L2 apps such as Zoom should choose `Acer_Front`/`Acer_Back`.
@@ -307,6 +311,25 @@ Restart WirePlumber as your user:
 systemctl --user restart wireplumber.service
 # or trigger the project refresh unit:
 systemctl --user start camera-wireplumber-refresh.service
+```
+
+### Kamoso opens frozen, black/white, or with magenta/green colours
+
+This was caused by libcamera completing requests with uninitialised buffers
+when early IPU4 frames had CSI-2 errors, and by unstable sensor start-up
+frames. Make sure libcamera `6.ipu4.7` or newer is installed:
+
+```bash
+rpm -q libcamera libcamera-ipa
+systemctl --user restart wireplumber.service
+```
+
+Then verify that `pipewiresrc` delivers clean frames and that `cam` captures
+after the first few warm-up frames:
+
+```bash
+cam -l
+cam -c 1 --capture=10 --file=/tmp/front-#.ppm
 ```
 
 ### Zoom does not see a usable camera

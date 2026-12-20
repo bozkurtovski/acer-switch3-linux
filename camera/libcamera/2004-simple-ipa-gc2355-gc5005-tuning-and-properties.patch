@@ -19,7 +19,9 @@
 +version: 1
 +algorithms:
 +  - BlackLevel:
++      blackLevel: 0
 +  - Awb:
++      initialGains: [ 1.09, 1.00, 2.30 ]
 +  - Ccm:
 +      ccms:
 +        - ct: 2856
@@ -43,7 +45,9 @@
 +version: 1
 +algorithms:
 +  - BlackLevel:
++      blackLevel: 0
 +  - Awb:
++      initialGains: [ 1.06, 1.00, 3.10 ]
 +  - Ccm:
 +      ccms:
 +        - ct: 2856

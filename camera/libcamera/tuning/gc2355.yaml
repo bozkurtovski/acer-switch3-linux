@@ -5,7 +5,9 @@
 version: 1
 algorithms:
   - BlackLevel:
+      blackLevel: 0
   - Awb:
+      initialGains: [ 1.09, 1.00, 2.30 ]
   - Ccm:
       ccms:
         - ct: 2856

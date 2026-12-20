@@ -1,6 +1,6 @@
 Name:           libcamera
 Version:        0.7.2
-Release:        6.ipu4.3%{?dist}
+Release:        6.ipu4.7%{?dist}
 Summary:        A library to support complex camera ISPs
 
 License:        LGPL-2.1-or-later
@@ -12,6 +12,8 @@ Patch0:         2001-pipeline-simple-Intel-IPU4-support.patch
 Patch1:         2002-ipa-simple-add-gc2355-gc5005-sensor-helpers.patch
 Patch2:         2003-simple-pipeline-output-full-size.patch
 Patch3:         2004-simple-ipa-gc2355-gc5005-tuning-and-properties.patch
+Patch4:         2005-simple-pipeline-drop-error-frames.patch
+Patch5:         2006-simple-ipa-initial-isp-params.patch
 
 BuildRequires:  gcc-c++
 BuildRequires:  meson
@@ -115,6 +117,14 @@ install -D -m 644 %SOURCE1 %{buildroot}%{_udevrulesdir}/70-libcamera.rules
 %{_bindir}/libcamera-bug-report
 
 %changelog
+* Mon Dec 21 2026 Local <local@localhost> - 0.7.2-6.ipu4.7
+- Drop the first IPU4 GC2355/GC5005 frames while the sensor and CSI-2 link settle
+* Mon Dec 21 2026 Local <local@localhost> - 0.7.2-6.ipu4.6
+- Use zero initial black level and apply the CCM on the very first software ISP frame
+* Mon Dec 21 2026 Local <local@localhost> - 0.7.2-6.ipu4.5
+- Apply initial AWB gains and ISP parameters before the first frame
+* Mon Dec 21 2026 Local <local@localhost> - 0.7.2-6.ipu4.4
+- Drop errored raw frames instead of delivering uninitialised buffers with the software ISP
 * Sun Dec 20 2026 Local <local@localhost> - 0.7.2-6.ipu4.3
 - Add GC2355/GC5005 simple IPA tuning files with CCM and sensor properties
 * Sun Dec 20 2026 Local <local@localhost> - 0.7.2-6.ipu4.2

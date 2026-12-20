@@ -1,0 +1,66 @@
+--- a/src/libcamera/pipeline/simple/simple.cpp
++++ b/src/libcamera/pipeline/simple/simple.cpp
+@@ -357,6 +357,13 @@
+ 	std::queue<RequestOutputs> conversionQueue_;
+ 	bool useConversion_;
+ 
++	/*
++	 * Number of raw frames dropped after stream start while the sensor and
++	 * CSI-2 link settle. Only used by the software ISP path.
++	 */
++	static constexpr unsigned int kSwIspWarmupFrames = 8;
++	unsigned int swIspWarmupFrames_ = 0;
++
+ 	std::unique_ptr<Converter> converter_;
+ 	std::unique_ptr<SoftwareIsp> swIsp_;
+ 	SimpleFrames frameInfo_;
+@@ -897,6 +904,20 @@
+ 		}
+ 
+ 		/*
++		 * With the software ISP, a capture error means the raw frame is
++		 * corrupt (for example the initial CSI-2 FIFO overflow / frame
++		 * sync errors on Intel IPU4). Completing the pending user
++		 * request at this point exposes an uninitialised buffer marked
++		 * as corrupted; PipeWire clients such as Kamoso can then freeze
++		 * on it or display garbage colours. Drop the bad raw frame and
++		 * keep the request pending so the next valid frame fills it.
++		 */
++		if (buffer->metadata().status != FrameMetadata::FrameCancelled) {
++			video_->queueBuffer(buffer);
++			return;
++		}
++
++		/*
+ 		 * The converter or Software ISP is in use. Requeue the internal
+ 		 * buffer for capture (unless the stream is being stopped), and
+ 		 * complete the request with all the user-facing buffers.
+@@ -920,6 +941,20 @@
+ 	}
+ 
+ 	/*
++	 * The Acer Switch 3 GC2355/GC5005 sensors can deliver a few frames with
++	 * shifted/corrupt data at stream start while the CSI-2 link settles,
++	 * without the frames always being flagged with FrameError. Drop the
++	 * initial frames so requests are only completed with settled data.
++	 */
++	if (useConversion_ && !rawStream_ && swIsp_ &&
++	    (sensor_->model() == "gc2355" || sensor_->model() == "gc5005") &&
++	    swIspWarmupFrames_ < kSwIspWarmupFrames) {
++		swIspWarmupFrames_++;
++		video_->queueBuffer(buffer);
++		return;
++	}
++
++	/*
+ 	 * Record the sensor's timestamp in the request metadata. The request
+ 	 * needs to be obtained from the user-facing buffer, as internal
+ 	 * buffers are free-wheeling and have no request associated with them.
+@@ -1665,6 +1700,7 @@
+ 	video->bufferReady.connect(data, &SimpleCameraData::imageBufferReady);
+ 
+ 	data->delayedCtrls_->reset();
++	data->swIspWarmupFrames_ = 0;
+ 	if (frameStartEmitter) {
+ 		ret = frameStartEmitter->setFrameStartEnabled(true);
+ 		if (ret) {

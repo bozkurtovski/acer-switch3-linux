@@ -22,6 +22,8 @@ cp "$HERE/2001-pipeline-simple-Intel-IPU4-support.patch" "$TOPDIR/SOURCES/"
 cp "$HERE/2002-ipa-simple-add-gc2355-gc5005-sensor-helpers.patch" "$TOPDIR/SOURCES/"
 cp "$HERE/2003-simple-pipeline-output-full-size.patch" "$TOPDIR/SOURCES/"
 cp "$HERE/2004-simple-ipa-gc2355-gc5005-tuning-and-properties.patch" "$TOPDIR/SOURCES/"
+cp "$HERE/2005-simple-pipeline-drop-error-frames.patch" "$TOPDIR/SOURCES/"
+cp "$HERE/2006-simple-ipa-initial-isp-params.patch" "$TOPDIR/SOURCES/"
 cp "$HERE/70-libcamera.rules" "$TOPDIR/SOURCES/"
 cp "$HERE/libcamera.spec" "$TOPDIR/SPECS/libcamera.spec"
 
