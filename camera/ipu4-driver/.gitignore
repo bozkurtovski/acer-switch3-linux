@@ -1,0 +1,40 @@
+tools/trace/__pycache__/
+__pycache__/
+tests/__pycache__/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+# Forked upstream trees and ephemeral build / test artifacts.
+# These are populated by tools/bootstrap.sh and tools/tests/*.sh but never
+# committed: the forked repos live behind their own URLs (see
+# IPU4_LINUX_URL / IPU4_QEMU_URL) and the out/ dirs are regenerated per run.
+tools/linux/
+tools/linux-ipu6/
+tools/linux-ipu6-upstream/
+tools/linux-ipu6-ruslan/
+tools/linux-ipu4-oot/
+tools/linux-watch/
+tools/qemu/
+tools/rootfs/out/
+tools/rootfs/out-ipu6/
+tools/rootfs/out-out-of-tree/
+tools/virt-sensor/out/
+tools/virt-sensor/.*.cmd
+tools/virt-sensor/*.o.d
+tools/virt-sensor/*.mod
+tools/tests/out/
+tools/coverage/html/
+tools/coverage/summary.json
+tools/upstream/out/
+tools/notes/upstream-diff/
+site/
+kernel/ipu4/*.o
+kernel/ipu4/*.cmd
+kernel/ipu4/*.o.d
+kernel/ipu4/*.mod
+kernel/ipu4/*.mod.c
+kernel/ipu4/*.ko
+kernel/ipu4/*.gcno
+kernel/ipu4/Module.symvers
+kernel/ipu4/modules.order

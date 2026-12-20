@@ -1,0 +1,120 @@
+From d1c9004a754b98ed8b94d7f54f3c36141cb5ab1b Mon Sep 17 00:00:00 2001
+From: Andreas Helbech Kleist <andreaskleist@gmail.com>
+Date: Sat, 10 Oct 2026 19:32:04 +0000
+Subject: [PATCH 03/10] media: ipu6: Add IPU4 MMU support
+
+IPU4 has the same ISYS and PSYS subsystem layout as IPU4P: the
+subsystems start at 0x100000 and 0x400000 of the BAR, with the MMUs at
+0xe0000 and 0xb0000 inside them, and SPC and DMEM at the same offsets.
+The MMUs themselves are also the IPU4P ones: an ISYS MMU0 and MMU1 and a
+PSYS MMU0, MMU1 and MMU1R, 16 L1 and 16 L2 streams on the MMU1 and
+MMU1R with two L2 blocks per stream, and the read-before-invalidate
+workaround on the MMU0s. Only the L1 stream block sizes differ.
+
+Use the IPU4P platform data and MMU tables for IPU4, with IPU4's L1
+stream block sizes. The block sizes are the ones of the Intel IPU4
+reference driver, and the stream start addresses they give match what
+that driver writes on Broxton. Like on IPU4P, the address translator
+ZLW settings of the reference driver are left at their defaults.
+
+The IPU4P ISYS firmware stream and queue limits that come with the
+platform data also hold for IPU4: its firmware handles eight streams,
+with eight message send queues and an eight-entry device send queue.
+The IPU4P SRAM granularity and size only feed the iWake watermark.
+The IPU4 CSI-2 port count is set when the ISYS support is added.
+
+Signed-off-by: Andreas Helbech Kleist <andreaskleist@gmail.com>
+---
+ drivers/media/pci/intel/ipu6/ipu6-mmu-hw.c | 40 ++++++++++++++++++++--
+ drivers/media/pci/intel/ipu6/ipu6-mmu.c    |  2 +-
+ drivers/media/pci/intel/ipu6/ipu6.c        |  3 +-
+ 3 files changed, 40 insertions(+), 5 deletions(-)
+
+diff --git a/drivers/media/pci/intel/ipu6/ipu6-mmu-hw.c b/drivers/media/pci/intel/ipu6/ipu6-mmu-hw.c
+index e05fc3f77..7fb2d5264 100644
+--- a/drivers/media/pci/intel/ipu6/ipu6-mmu-hw.c
++++ b/drivers/media/pci/intel/ipu6/ipu6-mmu-hw.c
+@@ -97,6 +97,26 @@ static const struct ipu6_mmu_hw ipu4p_psys_mmu_hwdata[] = {
+ 	},
+ };
+ 
++/*
++ * IPU4 has the IPU4P MMUs, indexed as in ipu4p_*_mmu_hwdata, with
++ * different L1 stream block sizes.
++ */
++static const u8 ipu4_isys_l1_block_sz[][IPU6_MMU_MAX_TLB_L1_STREAMS] = {
++	{ },
++	{ 8, 16, 16, 16, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 8 },
++};
++
++static const u8 ipu4_psys_l1_block_sz[][IPU6_MMU_MAX_TLB_L1_STREAMS] = {
++	{ },
++	{ 0, 0, 0, 0, 10, 8, 10, 8, 0, 4, 4, 12, 0, 0, 0, 8 },
++	{ 0, 0, 0, 0, 0, 0, 0, 0, 8, 0, 0, 0, 16, 12, 12, 16 },
++};
++
++static_assert(ARRAY_SIZE(ipu4_isys_l1_block_sz) ==
++	      ARRAY_SIZE(ipu4p_isys_mmu_hwdata));
++static_assert(ARRAY_SIZE(ipu4_psys_l1_block_sz) ==
++	      ARRAY_SIZE(ipu4p_psys_mmu_hwdata));
++
+ static const struct ipu6_mmu_hw ipu6_isys_mmu_hwdata[] = {
+ 	{
+ 		.offset = IPU6_ISYS_IOMMU0_OFFSET,
+@@ -366,9 +386,23 @@ static int __ipu_mmu_init_hw_data(struct ipu6_mmu *mmu, struct device *dev,
+ static int __ipu4p_mmu_init_hw_data(struct ipu6_mmu *mmu, struct device *dev,
+ 				    void __iomem *base)
+ {
+-	return __ipu_mmu_init_hw_data(mmu, dev, base, ipu4p_mmu_hwdata_lookup,
+-				      IPU4P_MMU_MAX_TLB_L1_STREAMS,
+-				      IPU4P_MMU_MAX_TLB_L2_STREAMS);
++	struct ipu6_device *isp = pci_get_drvdata(to_pci_dev(dev));
++	unsigned int i;
++	int ret;
++
++	ret = __ipu_mmu_init_hw_data(mmu, dev, base, ipu4p_mmu_hwdata_lookup,
++				     IPU4P_MMU_MAX_TLB_L1_STREAMS,
++				     IPU4P_MMU_MAX_TLB_L2_STREAMS);
++	if (ret || !IS_IPU4(isp))
++		return ret;
++
++	for (i = 0; i < mmu->nr_mmus; i++)
++		memcpy(mmu->ipu6_mmu_hw[i].l1_block_sz,
++		       mmu->mmid == IPU_ISYS ? ipu4_isys_l1_block_sz[i] :
++					       ipu4_psys_l1_block_sz[i],
++		       sizeof(mmu->ipu6_mmu_hw[i].l1_block_sz));
++
++	return 0;
+ }
+ 
+ static int __ipu6_mmu_init_hw_data(struct ipu6_mmu *mmu, struct device *dev,
+diff --git a/drivers/media/pci/intel/ipu6/ipu6-mmu.c b/drivers/media/pci/intel/ipu6/ipu6-mmu.c
+index 824408b21..4e6d4ed4f 100644
+--- a/drivers/media/pci/intel/ipu6/ipu6-mmu.c
++++ b/drivers/media/pci/intel/ipu6/ipu6-mmu.c
+@@ -684,7 +684,7 @@ struct ipu6_mmu *ipu6_mmu_init(struct device *dev,
+ 	if (!mmu)
+ 		return ERR_PTR(-ENOMEM);
+ 
+-	if (IS_IPU4P(isp))
++	if (IS_IPU4(isp) || IS_IPU4P(isp))
+ 		mmu->ops = &ipu4p_mmu_ops;
+ 	else if (IS_IPU7(isp) || IS_IPU8(isp))
+ 		mmu->ops = &ipu7_mmu_ops;
+diff --git a/drivers/media/pci/intel/ipu6/ipu6.c b/drivers/media/pci/intel/ipu6/ipu6.c
+index 8b274dc10..9d188c9c2 100644
+--- a/drivers/media/pci/intel/ipu6/ipu6.c
++++ b/drivers/media/pci/intel/ipu6/ipu6.c
+@@ -422,7 +422,8 @@ static void ipu6_internal_pdata_init(struct ipu6_device *isp)
+ 	psys_ipdata.hw_variant.spc_offset = IPU6_PSYS_SPC_OFFSET;
+ 	isys_ipdata.csi2.fw_access_port_ofs = CSI_REG_HUB_FW_ACCESS_PORT_OFS;
+ 
+-	if (IS_IPU4P(isp)) {
++	/* IPU4 has the IPU4P subsystem layout and firmware stream limits */
++	if (IS_IPU4(isp) || IS_IPU4P(isp)) {
+ 		isys_ipdata.csi2.nports = IPU4P_ISYS_CSI2_NPORTS;
+ 		isys_ipdata.num_parallel_streams = IPU4P_ISYS_MAX_STREAMS;
+ 		isys_ipdata.max_streams = IPU4P_ISYS_MAX_STREAMS;
+-- 
+2.43.0
+

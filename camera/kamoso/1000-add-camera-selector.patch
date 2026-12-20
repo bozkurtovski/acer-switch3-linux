@@ -1,0 +1,228 @@
+diff --git a/src/device.cpp b/src/device.cpp
+index 7c3f5ec..2f15efc 100644
+--- a/src/device.cpp
++++ b/src/device.cpp
+@@ -21,7 +21,11 @@ QString objectIdFromProperties(GstStructure* st)
+ {
+     // The value returned here is later used to identify
+     // the camera device we are dealing with.
+-    QString objectId = structureValue(st, "object.id");
++    // Prefer the stable PipeWire object path over the volatile node id so
++    // the selected camera survives WirePlumber/PipeWire restarts.
++    QString objectId = structureValue(st, "object.path");
++    if (objectId.isEmpty())
++        objectId = structureValue(st, "object.id");
+     if (!objectId.isEmpty()) {
+         return objectId;
+     } else {
+@@ -39,6 +43,7 @@ Device::Device(GstDevice *device, QObject* parent)
+ {
+     auto st = gst_device_get_properties(device);
+     m_objectId = objectIdFromProperties(st);
++    m_location = structureValue(st, "api.libcamera.location");
+     gst_structure_free(st);
+     setObjectName(m_objectId);
+ }
+diff --git a/src/device.h b/src/device.h
+index edd3465..fcf1d65 100644
+--- a/src/device.h
++++ b/src/device.h
+@@ -19,12 +19,16 @@ QString objectIdFromProperties(GstStructure* deviceProperties);
+ class Device : public QObject
+ {
+     Q_OBJECT
++    Q_PROPERTY(QString objectId READ objectId CONSTANT)
++    Q_PROPERTY(QString description READ description CONSTANT)
++    Q_PROPERTY(QString location READ location CONSTANT)
+     Q_PROPERTY(QString filters READ filters WRITE setFilters NOTIFY filtersChanged)
+ 
+     public:
+         Device(GstDevice* device, QObject* parent);
+         ~Device();
+         QString description() const { return m_description; }
++        QString location() const { return m_location; }
+         QString objectId() const;
+         void setFilters(const QString &filters);
+         QString filters() const { return m_filters; }
+@@ -40,6 +44,7 @@ class Device : public QObject
+         const QString m_description;
+         GstDevice *const m_device;
+         QString m_objectId;
++        QString m_location;
+         QString m_filters;
+ };
+ 
+diff --git a/src/devicemanager.cpp b/src/devicemanager.cpp
+index 5d12d93..fdfea2d 100644
+--- a/src/devicemanager.cpp
++++ b/src/devicemanager.cpp
+@@ -85,6 +85,7 @@ DeviceManager::~DeviceManager()
+ QHash<int, QByteArray> DeviceManager::roleNames() const
+ {
+     QHash< int, QByteArray > roles = QAbstractListModel::roleNames();
++    roles.insert(Qt::DisplayRole, "description");
+     roles.insert(ObjectId, "objectId");
+     return roles;
+ }
+@@ -154,6 +155,7 @@ void DeviceManager::deviceAdded(GstDevice* device)
+     beginInsertRows({}, s, s);
+     m_deviceList.append(d);
+     endInsertRows();
++    Q_EMIT countChanged();
+ 
+     if (!m_playingDevice) {
+         setPlayingDevice(m_deviceList.constFirst());
+@@ -176,6 +178,7 @@ void DeviceManager::deviceRemoved(GstDevice* device)
+             dev->deleteLater();
+             m_deviceList.removeAt(i);
+             endRemoveRows();
++            Q_EMIT countChanged();
+             break;
+         }
+     }
+diff --git a/src/qml/Main.qml b/src/qml/Main.qml
+index b42dc31..db7ac6a 100644
+--- a/src/qml/Main.qml
++++ b/src/qml/Main.qml
+@@ -192,13 +192,62 @@ Kirigami.ApplicationWindow
+                 id: configView
+ 
+                 header: QQC2.Control {
+-                    height: effectsGalleryHeading.height + Kirigami.Units.largeSpacing
+-                    Kirigami.Heading {
+-                        id: effectsGalleryHeading
+-                        level: 1
+-                        color: Kirigami.Theme.textColor
+-                        elide: Text.ElideRight
+-                        text: i18n("Effects Gallery")
++                    height: headerColumn.implicitHeight + Kirigami.Units.largeSpacing
++                    ColumnLayout {
++                        id: headerColumn
++                        anchors.left: parent.left
++                        anchors.right: parent.right
++                        anchors.top: parent.top
++                        anchors.margins: Kirigami.Units.smallSpacing
++                        spacing: Kirigami.Units.smallSpacing
++
++                        QQC2.ComboBox {
++                            id: cameraSelector
++                            Layout.fillWidth: true
++                            visible: cameraSelector.count > 1
++                            model: DeviceManager
++                            textRole: "description"
++                            valueRole: "objectId"
++
++                            function syncCurrentIndex() {
++                                if (!DeviceManager.playingDevice) {
++                                    currentIndex = -1;
++                                    return;
++                                }
++                                const id = DeviceManager.playingDevice.objectId;
++                                for (let i = 0; i < count; ++i) {
++                                    if (DeviceManager.deviceAt(i).objectId === id) {
++                                        currentIndex = i;
++                                        return;
++                                    }
++                                }
++                                currentIndex = -1;
++                            }
++
++                            Component.onCompleted: syncCurrentIndex()
++                            onCountChanged: syncCurrentIndex()
++                            onActivated: function(index) {
++                                const dev = DeviceManager.deviceAt(index);
++                                if (dev)
++                                    DeviceManager.playingDevice = dev;
++                            }
++
++                            Connections {
++                                target: DeviceManager
++                                function onPlayingDeviceChanged() {
++                                    cameraSelector.syncCurrentIndex();
++                                }
++                            }
++                        }
++
++                        Kirigami.Heading {
++                            id: effectsGalleryHeading
++                            Layout.fillWidth: true
++                            level: 1
++                            color: Kirigami.Theme.textColor
++                            elide: Text.ElideRight
++                            text: i18n("Effects Gallery")
++                        }
+                     }
+                 }
+             }
+@@ -210,6 +259,27 @@ Kirigami.ApplicationWindow
+         onActivated: lastMode.triggered(null)
+     }
+ 
++    Kirigami.Action {
++        id: switchCamera
++        visible: DeviceManager.count > 1
++        icon.name: "camera-switch"
++        text: i18n("Switch Camera")
++        onTriggered: {
++            if (DeviceManager.count < 2 || !DeviceManager.playingDevice)
++                return;
++            let current = 0;
++            const id = DeviceManager.playingDevice.objectId;
++            for (let i = 0; i < DeviceManager.count; ++i) {
++                if (DeviceManager.deviceAt(i).objectId === id) {
++                    current = i;
++                    break;
++                }
++            }
++            const next = (current + 1) % DeviceManager.count;
++            DeviceManager.playingDevice = DeviceManager.deviceAt(next);
++        }
++    }
++
+     pageStack.initialPage: Kirigami.Page {
+         id: visor
+         bottomPadding: 0
+@@ -217,7 +287,7 @@ Kirigami.ApplicationWindow
+         rightPadding: 0
+         leftPadding: 0
+ 
+-        actions: [ videoMode, photoMode, burstMode, about ]
++        actions: [ videoMode, photoMode, burstMode, switchCamera, about ]
+ 
+         Kirigami.Action {
+             readonly property var p0: Component {
+diff --git a/src/video/webcamcontrol.cpp b/src/video/webcamcontrol.cpp
+index 7f4aa2b..cce6842 100644
+--- a/src/video/webcamcontrol.cpp
++++ b/src/video/webcamcontrol.cpp
+@@ -269,6 +269,19 @@ void WebcamControl::captureReadyChanged(GObject *camera_bin, GParamSpec *pspec,
+ bool WebcamControl::playDevice(Device *device)
+ {
+     Q_ASSERT(device);
++    const bool deviceChanged = m_currentDevice != device->objectId();
++
++    // Rebuild the whole pipeline when switching cameras. Swapping only the
++    // wrappercamerabinsrc video-source on a live camerabin pipeline leaves
++    // the viewfinder stuck/frozen with PipeWire camera sources.
++    if (deviceChanged) {
++        if (m_pipeline) {
++            gst_element_set_state(GST_ELEMENT(m_pipeline.data()), GST_STATE_NULL);
++            m_pipeline.reset(nullptr);
++        }
++        m_cameraSource.reset(nullptr);
++        m_viewfinder.reset(nullptr);
++    }
+ 
+     //If we already have a pipeline for this device, just set it to picture mode
+     if (m_pipeline && m_currentDevice == device->objectId()) {
+@@ -454,7 +467,9 @@ void WebcamControl::updateSourceFilter()
+         gst_element_set_state(GST_ELEMENT(m_pipeline.data()), GST_STATE_NULL);
+ 
+     QString filters = QStringLiteral("videoflip video-direction=auto");
+-    if (m_mirror)
++    Device *device = DeviceManager::self()->playingDevice();
++    const bool mirror = m_mirror && (!device || device->location() != QLatin1String("back"));
++    if (mirror)
+         filters += QStringLiteral(" ! videoflip video-direction=horiz");
+ 
+     if (!m_extraFilters.isEmpty()) {

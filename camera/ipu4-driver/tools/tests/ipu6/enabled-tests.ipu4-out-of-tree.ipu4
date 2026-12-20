@@ -1,0 +1,59 @@
+# Gate of the ipu4-out-of-tree / ipu4 leg: the IPU4 baseline, kernel/ipu4/
+# built as an out-of-tree module against v7.3-rc4 (tools/out-of-tree/pin),
+# under the IPU4 QEMU model. Owned by the IPU4 track
+# (tools/notes/ipu4-out-of-tree-plan.md). This driver is known to work, so
+# every implemented test is gated: a failure here points at the test or
+# the model.
+#
+# One test name per line; '#' starts a comment. Every known test runs on
+# every PR, but only the tests listed here fail the job; run
+# `tools/tests/ipu6/ladder.sh --list` for the names.
+
+# Static tests. series-applies is the bare v7.3-rc4 fetch, build the
+# module at its own warning level, and checkpatch has no series to check.
+series-applies
+build
+checkpatch
+
+# Guest boot, module load and probe (built-in virt sensor).
+vm-boot
+module-load
+probe-identify
+probe-buttress
+probe-mmu
+isys-resume
+isys-irq
+
+# Firmware open, streaming and the CSI-2 frame start interrupt.
+fw-open
+stream-on
+stream-pattern
+csi2-sof-irq
+
+# Query and format ioctls on the capture node and CSI-2 subdev
+# (no hardware access).
+v4l2-query
+
+# A PCI function reset drops the firmware authentication; the next probe
+# re-runs BOOT_LOAD / AUTH_RUN through the model's CSE.
+pci-reauth
+
+# A firmware error on STREAM_START unwinds cleanly (own boot, model
+# fail-stream-starts=1).
+stream-start-error
+
+# A stream with the virt sensor's CSI-2 frame descriptor (module-load boot).
+frame-desc
+
+# Buffers queued while streaming are captured (module-load boot).
+stream-requeue
+
+# A probe whose firmware authentication fails unwinds (own boot).
+auth-error
+
+# Other sensor formats stream (module-load boot).
+stream-formats
+
+# The silent reset restarts a running stream when another node is opened
+# while the ISYS needs a reset (module-load boot; this driver only).
+silent-reset

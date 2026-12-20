@@ -1,0 +1,7 @@
+# Acer Switch 3 IPU4: hide the raw V4L2 capture nodes from GStreamer's v4l2
+# device provider. The raw nodes only expose Bayer/ISP formats and are not
+# directly usable by camerabin/GStreamer apps such as Kamoso. GStreamer checks
+# ID_V4L_VERSION == 2, so marking the IPU4 nodes as non-v4l2 (1) removes them
+# from the device list while libcamera still opens the nodes via /dev/media0.
+# v4l_id is intentionally skipped for these nodes in 60-persistent-v4l.rules.
+SUBSYSTEM=="video4linux", ATTR{name}=="Intel IPU4 ISYS Capture*", ENV{ID_V4L_VERSION}="1", ENV{ID_V4L_PRODUCT}="ipu4"

@@ -1,0 +1,126 @@
+#!/bin/sh
+# Guest init for the ipu6 ladder's stream tests (fw-open onwards,
+# tools/tests/ipu6/ladder.sh): load the modules as init.ipu6-probe does,
+# capture one frame from CSI-2 port 0 (the virt-sensor) with
+# /bin/streamon (tools/tests/streamon.c), unbind, unload and scan dmesg.
+# The stream tests share this boot (tools/tests/ipu6/stream-boot.sh); it
+# is separate from the probe boot so that the probe tests' register
+# write checks do not see the stream's writes.
+#
+# Markers, parsed by the ladder on the host:
+#   STREAMVM:ok|fail <what>   module load/unload, finding the nodes;
+#                             any STREAMVM:fail fails every stream test
+#   STREAM:<step>             streamon's progress (STREAM:fail step=...
+#                             on the first failing step), SUBDEV:s_fmt
+#   STREAMVM:oops none|found  kernel log free of oops/BUG/WARNING
+#   STREAMVM: DONE            the init ran to the end
+# The driver's debug output (firmware responses, "start stream: ...")
+# is in the dmesg dump between "=== dmesg" and "=== end dmesg".
+
+PATH=/bin:/sbin
+export PATH
+
+mount -t proc     none /proc
+mount -t sysfs    none /sys
+mount -t devtmpfs none /dev 2>/dev/null || true
+
+# The driver's module, device and node names (IPU_*): staged by
+# tools/rootfs/build.sh from tools/rootfs/ipu-driver.<flavor>.conf.
+. /etc/ipu-driver.conf
+# Unload order: the driver's modules in reverse, then the sensor.
+rmmods=
+for m in $IPU_SENSOR_MODULE $IPU_MODULES; do
+	rmmods="$(echo "$m" | sed 's/-/_/g') $rmmods"
+done
+
+say() {
+	echo "STREAMVM:$*"
+}
+
+# The IPU's PCI ID: the QEMU model variant's, which tools/run-vm.sh may
+# pass as ipu_pci_id= (8086:5a88, IPU4, when absent).
+want=0x5a88
+read -r cmdline < /proc/cmdline
+for arg in $cmdline; do
+	case "$arg" in
+	ipu_pci_id=*) want=${arg#ipu_pci_id=} ;;
+	esac
+done
+
+for m in videobuf2-common videobuf2-memops videobuf2-v4l2 videobuf2-dma-sg \
+	$IPU_SENSOR_MODULE $IPU_MODULES; do
+	# As in init.ipu6-probe: keep ipu6-mmu.c's per-page debug output
+	# out of the log (probe runs inside the insmod).
+	case "$m" in
+	videobuf2-*) args= ;;
+	"$IPU_PCI_DRIVER") args='dyndbg="+p;file ipu6-mmu.c -p"' ;;
+	virt-sensor) args="dyndbg=+p device=$want" ;;
+	*) args=dyndbg=+p ;;
+	esac
+	# shellcheck disable=SC2086 # $args is empty or one word
+	if insmod "/lib/modules/$m.ko" $args; then
+		say "ok insmod $m"
+	else
+		say "fail insmod $m"
+	fi
+done
+
+ipu=
+for dev in /sys/bus/pci/devices/*; do
+	if [ "$(cat "$dev/vendor")" = 0x8086 ] &&
+	   [ "$(cat "$dev/device")" = "$want" ]; then
+		ipu=${dev##*/}
+	fi
+done
+[ -n "$ipu" ] || say "fail no 8086:$want PCI device"
+
+# CSI-2 port 0 (the virt-sensor's) and its first capture node, by name.
+node_by_name() {
+	for n in /sys/class/video4linux/*; do
+		[ "$(cat "$n/name" 2>/dev/null)" = "$1" ] || continue
+		echo "/dev/${n##*/}"
+		return 0
+	done
+	return 1
+}
+if subdev=$(node_by_name "$IPU_ENTITY CSI2 0") &&
+   video=$(node_by_name "$IPU_ENTITY ISYS Capture 0"); then
+	say "ok nodes $video $subdev"
+	# Keep kernel messages (a driver's dev_info per frame) off the console
+	# while streamon prints its markers, or they land mid-line; they stay
+	# in the dmesg dump below.
+	read -r printk < /proc/sys/kernel/printk
+	echo 1 > /proc/sys/kernel/printk
+	streamon "$video" /dev/media0 "$subdev"
+	rc=$?
+	echo "$printk" > /proc/sys/kernel/printk
+	say "info streamon exit $rc"
+else
+	say "fail no CSI2 0 subdev or capture node"
+fi
+
+echo "=== dmesg ($IPU_PCI_DRIVER $ipu) ==="
+dmesg | grep -E "$ipu|$IPU_MODNAME|$IPU_PCI_DRIVER"
+echo "=== end dmesg ==="
+
+if [ -e "/sys/bus/pci/devices/$ipu/driver" ]; then
+	echo "$ipu" > "/sys/bus/pci/drivers/$IPU_PCI_DRIVER/unbind"
+fi
+for m in $rmmods; do
+	if rmmod "$m"; then
+		say "ok rmmod $m"
+	else
+		say "fail rmmod $m"
+	fi
+done
+
+if dmesg | grep -E 'Oops|BUG:|WARNING:|Call Trace'; then
+	say "oops found"
+else
+	say "oops none"
+fi
+
+gcov-harvest ipu6-stream
+
+echo "STREAMVM: DONE"
+poweroff -f

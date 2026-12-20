@@ -1,0 +1,76 @@
+name: build-and-kunit (reusable)
+
+on:
+  workflow_call:
+    inputs:
+      linux-url:
+        description: Git URL of the Linux tree to clone.
+        required: true
+        type: string
+      linux-ref:
+        description: Tag or branch to clone. Forwarded to bootstrap.sh as IPU4_LINUX_TAG.
+        required: true
+        type: string
+      display-name:
+        description: Short human label used in step output (e.g. "6.12").
+        required: true
+        type: string
+      run:
+        description: >-
+          False skips the job (reported as skipped, so required checks
+          pass) when the caller's change classifier found no relevant
+          change.
+        required: false
+        type: boolean
+        default: true
+
+jobs:
+  build-and-kunit:
+    if: inputs.run
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Setup harness (apt)
+        uses: ./.github/actions/setup-harness
+
+      - name: Bootstrap harness (linux=${{ inputs.linux-ref }})
+        run: ./tools/bootstrap.sh
+        env:
+          IPU4_LINUX_URL: ${{ inputs.linux-url }}
+          IPU4_LINUX_TAG: ${{ inputs.linux-ref }}
+
+      - name: Build driver
+        run: ./tools/build.sh
+
+      - name: Run KUnit
+        run: ./tools/tests/kunit.sh
+
+      # KUnit gcov harvest: tools/tests/kunit.sh boots the kunit kernel
+      # a second time under tools/run-vm.sh with init.kunit-cov to tar
+      # /sys/kernel/debug/gcov/. The vm-smoke workflow downloads this
+      # artifact and merges it with its streamon-smoke gcov tar via
+      # tools/coverage/collect.sh --kunit-tar. Per-leg name so the 6.12
+      # / 6.18 / 7.3 vm-smoke callers each pick up the matching kunit
+      # data; vm-smoke today only runs on the 6.12 leg, but emitting
+      # one artifact per leg keeps the future-weekly path working.
+      - name: Upload KUnit gcov artifact
+        if: hashFiles('tools/tests/out/kunit-gcov.tar') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: kunit-gcov-${{ inputs.display-name }}
+          path: tools/tests/out/kunit-gcov.tar
+          retention-days: 14
+          if-no-files-found: ignore
+
+      # Python trace-tool tests don't depend on the kernel ref and run
+      # once in a dedicated `pytest` job from ci.yml — not here, where
+      # they would re-run on every matrix leg. MMIO trace coverage is
+      # produced by the vm-smoke workflow, which has the full
+      # QEMU+kernel build chain. Running compare-mmio.sh here would
+      # just fail for lack of a qemu.trace — the silicon-only fallback
+      # was removed deliberately so the pipeline must emit a real diff
+      # or error loudly.

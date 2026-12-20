@@ -1,0 +1,10 @@
+[Unit]
+Description=Load Acer Switch 3 IPU4 camera modules after CSE settle
+
+[Timer]
+OnBootSec=10
+AccuracySec=1
+Unit=acer-camera-load.service
+
+[Install]
+WantedBy=timers.target

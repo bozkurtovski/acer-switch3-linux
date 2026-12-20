@@ -1,0 +1,70 @@
+# Gate of the ipu4p / ipu4p leg: the IPU4P baseline, Ruslan's tree
+# (tools/ipu6/pin) without the IPU4 series, under the IPU4P QEMU model.
+# Owned by the IPU4P variant track (completed, see "Prior work" in
+# README.md).
+#
+# One test name per line; '#' starts a comment. Every known test runs on
+# every PR, but only the tests listed here fail the job; run
+# `tools/tests/ipu6/ladder.sh --list` for the names.
+
+# Static tests (P1). With no series, series-applies is the bare fetch and
+# checkpatch has nothing to check.
+series-applies
+build
+checkpatch
+
+# Guest boot with the model presenting 8086:8a19 (ipu4p plan P2).
+vm-boot
+
+# virt-sensor + intel-ipu6* load/unload; intel-ipu6 probes 8a19 on load
+# (ipu4p plan P2, which also covers P3).
+module-load
+
+# Probe identifies 8a19 as IPU4P (requests intel/ipu/ipu4p_fw.bin)
+# (ipu4p plan P4).
+probe-identify
+
+# ISYS/PSYS power-up through IPU4P's PWR_STATE layout (ipu4p plan P5).
+probe-buttress
+
+# Forced ISYS runtime resume with ISYS bound (ipu4p plan P6).
+isys-resume
+
+# MMU init and ISYS resume writes match the IPU4P series' tables; the
+# ISYS firmware opens over IPU4P's SysCom layout (ipu4p plan P7).
+probe-mmu
+isys-irq
+fw-open
+
+# Port 0's receiver programmed as the IPU4P series does; frames carry the
+# model's pattern (ipu4p plan P8).
+stream-on
+stream-pattern
+
+# Port 0's receiver error IRQ reaches the driver through SIP0 (ipu4p plan
+# P8b).
+csi2-sof-irq
+
+# Query and format ioctls on the capture node and CSI-2 subdev
+# (no hardware access).
+v4l2-query
+
+# A PCI function reset drops the firmware authentication; the next probe
+# re-runs BOOT_LOAD / AUTH_RUN through the model's CSE.
+pci-reauth
+
+# A firmware error on STREAM_START unwinds cleanly (own boot, model
+# fail-stream-starts=1).
+stream-start-error
+
+# A stream with the virt sensor's CSI-2 frame descriptor (module-load boot).
+frame-desc
+
+# Buffers queued while streaming are captured (module-load boot).
+stream-requeue
+
+# A probe whose firmware authentication fails unwinds (own boot).
+auth-error
+
+# Other sensor formats stream (module-load boot).
+stream-formats

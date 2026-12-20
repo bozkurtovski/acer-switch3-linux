@@ -1,0 +1,14 @@
+[Unit]
+Description=On-demand virtual V4L2 cameras for Acer Switch 3 IPU4 sensors
+After=wireplumber.service pipewire.service
+Wants=wireplumber.service pipewire.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/acer-virtual-camera-manager.py
+Restart=always
+RestartSec=3
+Nice=10
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,9 @@
+[Unit]
+Description=Restore Acer Switch 3 IPU4 cameras after system resume
+After=suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target
+ConditionPathExists=/usr/local/sbin/acer-camera-load.sh
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/acer-camera-resume.sh
+TimeoutStartSec=180

@@ -1,0 +1,324 @@
+From ce9778a531827a8b374c3354f01e4c9d53b350e7 Mon Sep 17 00:00:00 2001
+From: Andreas Helbech Kleist <andreaskleist@gmail.com>
+Date: Sat, 10 Oct 2026 20:42:51 +0000
+Subject: [PATCH 06/10] media: ipu6: Add IPU4 ISYS interrupt handling
+
+IPU4 has six CSI-2 ports, at 0x64000, 0x65000, 0x66000, 0x67000,
+0x6c000 and 0x6c800 from the ISYS base, which map one to one to the
+firmware's CSI-2 stream sources. Their interrupts and the firmware
+software interrupt are routed through the ISYS UNISPART interrupt
+controller.
+
+Register the six ports and set up the UNISPART interrupts at ISYS
+runtime resume, enabling exactly the CSI-2 port and firmware bits.
+This is all the IPU4 reference driver programs there: unlike on IPU6,
+there is no CSI-2 top-level interrupt controller to set up, and no CDC
+FIFO thresholds or LTR/DID values are written. Add an ISR that clears
+the UNISPART status, collects the receiver errors of the CSI-2 ports
+that interrupted and hands firmware responses to the firmware ops. As
+on IPU4P, the firmware reports start and end of frame, so the CSI-2
+frame interrupts are not turned into events here.
+
+IPU4 has no IPU6 fabric LTR/DID registers either, so leave them alone
+as on IPU4P. IPU4 shares the IPU4P ISYS firmware ABI, so use
+ipu4p_fw_isys_ops for it. Its receiver reports the IPU4P errors plus
+"inter-frame long packet discarded" in bit 16; add that to the error
+table.
+
+Signed-off-by: Andreas Helbech Kleist <andreaskleist@gmail.com>
+---
+ drivers/media/pci/intel/ipu6/ipu6-isys-csi2.c | 72 ++++++++++++----
+ drivers/media/pci/intel/ipu6/ipu6-isys-csi2.h |  1 +
+ drivers/media/pci/intel/ipu6/ipu6-isys.c      | 86 ++++++++++++++++++-
+ drivers/media/pci/intel/ipu6/ipu6.c           |  4 +-
+ 4 files changed, 143 insertions(+), 20 deletions(-)
+
+diff --git a/drivers/media/pci/intel/ipu6/ipu6-isys-csi2.c b/drivers/media/pci/intel/ipu6/ipu6-isys-csi2.c
+index d34eb29f9..4ce2e9b36 100644
+--- a/drivers/media/pci/intel/ipu6/ipu6-isys-csi2.c
++++ b/drivers/media/pci/intel/ipu6/ipu6-isys-csi2.c
+@@ -105,6 +105,8 @@ static const struct ipu6_csi2_error ipu4p_csi2_errors[] = {
+ 	{ "Escape mode ultra-low power state for data lane(s)", true },
+ 	{ "Escape mode ultra-low power state exit for clock lane", true },
+ 	{ "Inter-frame short packet discarded", true },
++	/* Reported by the IPU4 CSIRX controller only */
++	{ "Inter-frame long packet discarded", true },
+ };
+ 
+ s64 ipu6_isys_csi2_get_link_freq(struct ipu6_isys_csi2 *csi2)
+@@ -234,6 +236,30 @@ void ipu6_isys_register_errors(struct ipu6_isys_csi2 *csi2)
+ 	csi2->receiver_errors |= irq & mask;
+ }
+ 
++static void ipu4_isys_register_errors(struct ipu6_isys_csi2 *csi2)
++{
++	u32 status;
++
++	status = readl(csi2->base + IPU4_CSI2_CSIRX_IRQ_STATUS);
++	writel(status, csi2->base + IPU4_CSI2_CSIRX_IRQ_CLEAR);
++	csi2->receiver_errors |= status & IPU4_CSI2_CSIRX_ERROR_IRQ_MASK;
++}
++
++void ipu4_isys_csi2_isr(struct ipu6_isys_csi2 *csi2)
++{
++	u32 status;
++
++	status = readl(csi2->base + IPU4_CSI2_CSI2PART_IRQ_STATUS);
++	writel(status, csi2->base + IPU4_CSI2_CSI2PART_IRQ_CLEAR);
++
++	/*
++	 * As on IPU4P, the firmware reports SOF/EOF; only collect the
++	 * receiver errors here for ipu6_isys_csi2_error().
++	 */
++	if (status & IPU4_CSI2_CSI2PART_IRQ_CSIRX)
++		ipu4_isys_register_errors(csi2);
++}
++
+ void ipu4p_isys_register_errors(struct ipu6_isys_csi2 *csi2)
+ {
+ 	void __iomem *base = csi2->isys->pdata->base;
+@@ -267,6 +293,28 @@ void ipu4p_isys_csi2_isr(struct ipu6_isys_csi2 *csi2)
+ 	ipu4p_isys_register_errors(csi2);
+ }
+ 
++static void ipu4p_isys_csi2_report_errors(struct ipu6_isys_csi2 *csi2,
++					  unsigned int nerrors)
++{
++	struct device *dev = &csi2->isys->adev->auxdev.dev;
++	u32 status = csi2->receiver_errors;
++
++	csi2->receiver_errors = 0;
++
++	for (unsigned int i = 0; i < nerrors; i++) {
++		if (!(status & BIT(i)))
++			continue;
++
++		if (ipu4p_csi2_errors[i].is_info_only)
++			dev_dbg(dev, "csi2-%i info: %s\n", csi2->port,
++				ipu4p_csi2_errors[i].error_string);
++		else
++			dev_err_ratelimited(dev, "csi2-%i error: %s\n",
++					    csi2->port,
++					    ipu4p_csi2_errors[i].error_string);
++	}
++}
++
+ void ipu6_isys_csi2_error(struct ipu6_isys_csi2 *csi2)
+ {
+ 	struct device *dev = &csi2->isys->adev->auxdev.dev;
+@@ -274,24 +322,16 @@ void ipu6_isys_csi2_error(struct ipu6_isys_csi2 *csi2)
+ 	u32 status;
+ 	u32 i;
+ 
++	if (IS_IPU4(csi2->isys->adev->isp)) {
++		ipu4_isys_register_errors(csi2);
++		ipu4p_isys_csi2_report_errors(csi2,
++					      ARRAY_SIZE(ipu4p_csi2_errors));
++		return;
++	}
++
+ 	if (IS_IPU4P(csi2->isys->adev->isp)) {
+ 		ipu4p_isys_register_errors(csi2);
+-		status = csi2->receiver_errors;
+-		csi2->receiver_errors = 0;
+-
+-		for (i = 0; i < IPU4P_ISYS_CSI_ERROR_BITS; i++) {
+-			if (!(status & BIT(i)))
+-				continue;
+-
+-			if (ipu4p_csi2_errors[i].is_info_only)
+-				dev_dbg(dev, "csi2-%i info: %s\n", csi2->port,
+-					ipu4p_csi2_errors[i].error_string);
+-			else
+-				dev_err_ratelimited(dev, "csi2-%i error: %s\n",
+-						    csi2->port,
+-						    ipu4p_csi2_errors[i].error_string);
+-		}
+-
++		ipu4p_isys_csi2_report_errors(csi2, IPU4P_ISYS_CSI_ERROR_BITS);
+ 		return;
+ 	}
+ 
+diff --git a/drivers/media/pci/intel/ipu6/ipu6-isys-csi2.h b/drivers/media/pci/intel/ipu6/ipu6-isys-csi2.h
+index 76c5d2cbb..e34926c97 100644
+--- a/drivers/media/pci/intel/ipu6/ipu6-isys-csi2.h
++++ b/drivers/media/pci/intel/ipu6/ipu6-isys-csi2.h
+@@ -84,6 +84,7 @@ void ipu6_isys_csi2_sof_event_by_stream(struct ipu6_isys_stream *stream);
+ void ipu6_isys_csi2_eof_event_by_stream(struct ipu6_isys_stream *stream);
+ void ipu6_isys_register_errors(struct ipu6_isys_csi2 *csi2);
+ void ipu6_isys_csi2_error(struct ipu6_isys_csi2 *csi2);
++void ipu4_isys_csi2_isr(struct ipu6_isys_csi2 *csi2);
+ void ipu4p_isys_register_errors(struct ipu6_isys_csi2 *csi2);
+ void ipu4p_isys_csi2_isr(struct ipu6_isys_csi2 *csi2);
+ 
+diff --git a/drivers/media/pci/intel/ipu6/ipu6-isys.c b/drivers/media/pci/intel/ipu6/ipu6-isys.c
+index ef1100c2c..d73f570a0 100644
+--- a/drivers/media/pci/intel/ipu6/ipu6-isys.c
++++ b/drivers/media/pci/intel/ipu6/ipu6-isys.c
+@@ -202,6 +202,9 @@ static void isys_csi2_unregister_subdevices(struct ipu6_isys *isys)
+ 
+ static int isys_csi2_register_subdevices(struct ipu6_isys *isys)
+ {
++	static const u32 ipu4_port_offsets[IPU4_ISYS_CSI2_NPORTS] = {
++		0x64000, 0x65000, 0x66000, 0x67000, 0x6c000, 0x6c800,
++	};
+ 	static const u32 ipu4p_port_offsets[IPU4P_ISYS_CSI2_NPORTS] = {
+ 		0x64300, 0x6c000, 0x6c100, 0x6c200,
+ 		0x6c300, 0x6c400, 0x6c500, 0x6c600,
+@@ -221,6 +224,9 @@ static int isys_csi2_register_subdevices(struct ipu6_isys *isys)
+ 
+ 			isys->isr_csi2_bits |= mask;
+ 			isys->csi2[i].legacy_irq_mask = mask;
++		} else if (IS_IPU4(isys->adev->isp)) {
++			base += ipu4_port_offsets[i];
++			isys->isr_csi2_bits |= ipu4_isys_unispart_irq_csi2(i);
+ 		} else if (IS_IPU4P(isys->adev->isp)) {
+ 			base += ipu4p_port_offsets[i];
+ 			isys->isr_csi2_bits |= IPU4P_ISYS_UNISPART_IRQ_CSI2(i);
+@@ -383,6 +389,67 @@ static void ipu6_isys_setup_hw(struct ipu6_isys *isys)
+ 		writel(thd[i], base + IPU6_REG_ISYS_CDC_THRESHOLD(i));
+ }
+ 
++static void ipu4_isys_setup_hw(struct ipu6_isys *isys)
++{
++	void __iomem *base = isys->pdata->base;
++	u32 irqs = isys->isr_csi2_bits | IPU4_ISYS_UNISPART_IRQ_SW;
++
++	writel(irqs, base + IPU4P_ISYS_UNISPART_IRQ_EDGE);
++	writel(irqs, base + IPU4P_ISYS_UNISPART_IRQ_LEVEL_NOT_PULSE);
++	writel(irqs, base + IPU4P_ISYS_UNISPART_IRQ_CLEAR);
++	writel(irqs, base + IPU4P_ISYS_UNISPART_IRQ_MASK);
++	writel(irqs, base + IPU4P_ISYS_UNISPART_IRQ_ENABLE);
++
++	writel(0, base + IPU4P_ISYS_UNISPART_SW_IRQ_REG);
++	writel(0, base + IPU4P_ISYS_UNISPART_SW_IRQ_MUX_REG);
++}
++
++static irqreturn_t ipu4_isys_isr(struct ipu6_bus_device *adev)
++{
++	struct ipu6_isys *isys = ipu6_bus_get_drvdata(adev);
++	void __iomem *base = isys->pdata->base;
++	irqreturn_t ret = IRQ_HANDLED;
++	int pm_status;
++	u32 status;
++
++	pm_status = pm_runtime_get_if_active(&adev->auxdev.dev);
++	if (!pm_status)
++		return IRQ_NONE;
++
++	status = readl(base + IPU4P_ISYS_UNISPART_IRQ_STATUS);
++	if (!status) {
++		ret = IRQ_NONE;
++		goto out;
++	}
++
++	do {
++		writel(status, base + IPU4P_ISYS_UNISPART_IRQ_CLEAR);
++
++		for (unsigned int i = 0;
++		     i < isys->pdata->ipdata->csi2.nports; i++) {
++			if ((status & ipu4_isys_unispart_irq_csi2(i)) &&
++			    isys->csi2[i].base)
++				ipu4_isys_csi2_isr(&isys->csi2[i]);
++		}
++
++		writel(0, base + IPU4P_ISYS_UNISPART_SW_IRQ_REG);
++
++		if ((status & IPU4_ISYS_UNISPART_IRQ_SW) &&
++		    !adev->auxdrv_data->fw_ops->isr_one(adev))
++			status = IPU4_ISYS_UNISPART_IRQ_SW;
++		else
++			status = 0;
++
++		status |= readl(base + IPU4P_ISYS_UNISPART_IRQ_STATUS);
++	} while (status & (isys->isr_csi2_bits | IPU4_ISYS_UNISPART_IRQ_SW));
++
++out:
++	if (pm_status > 0)
++		pm_runtime_put(&adev->auxdev.dev);
++
++	return ret;
++}
++
+ static int set_iwake_register(struct ipu6_isys *isys,
+ 			      enum ipu6_isys_iwake_register index, u32 value)
+ {
+@@ -427,8 +494,8 @@ static void set_iwake_ltrdid(struct ipu6_isys *isys, u16 ltr, u16 did,
+ 	struct ipu6_device *isp = isys->adev->isp;
+ 	union fabric_ctrl fc;
+ 
+-	/* IPU4P must not use the IPU6-specific fabric LTR/DID registers. */
+-	if (IS_IPU4P(isp))
++	/* IPU4(P) must not use the IPU6-specific fabric LTR/DID registers. */
++	if (IS_IPU4(isp) || IS_IPU4P(isp))
+ 		return;
+ 
+ 	switch (use) {
+@@ -831,6 +898,8 @@ static int isys_runtime_pm_resume(struct device *dev)
+ 
+ 	if (IS_IPU7(isp) || IS_IPU8(isp)) {
+ 		ipu7_isys_setup_hw(isys);
++	} else if (IS_IPU4(isp)) {
++		ipu4_isys_setup_hw(isys);
+ 	} else if (IS_IPU4P(isp)) {
+ 		ipu4p_isys_irq_setup(isys);
+ 		ipu4p_isys_phy_setup(isys);
+@@ -1038,6 +1107,7 @@ void ipu6_put_fw_msg_buf(struct ipu6_isys *isys, struct isys_fw_msgs *msg)
+ 	spin_unlock_irqrestore(&isys->listlock, flags);
+ }
+ 
++static const struct ipu6_auxdrv_data ipu4_isys_auxdrv_data;
+ static const struct ipu6_auxdrv_data ipu4p_isys_auxdrv_data;
+ static const struct ipu6_auxdrv_data ipu6_isys_auxdrv_data;
+ static const struct ipu6_auxdrv_data ipu7_isys_auxdrv_data;
+@@ -1058,7 +1128,9 @@ static int isys_probe(struct auxiliary_device *auxdev,
+ 	if (!isys)
+ 		return -ENOMEM;
+ 
+-	if (IS_IPU4P(isp))
++	if (IS_IPU4(isp))
++		adev->auxdrv_data = &ipu4_isys_auxdrv_data;
++	else if (IS_IPU4P(isp))
+ 		adev->auxdrv_data = &ipu4p_isys_auxdrv_data;
+ 	else if (IS_IPU7(isp) || IS_IPU8(isp))
+ 		adev->auxdrv_data = &ipu7_isys_auxdrv_data;
+@@ -1144,6 +1216,14 @@ static void isys_remove(struct auxiliary_device *auxdev)
+ 	mutex_destroy(&isys->mutex);
+ }
+ 
++/* IPU4 shares the IPU4P ISYS firmware ABI */
++static const struct ipu6_auxdrv_data ipu4_isys_auxdrv_data = {
++	.isr = ipu4_isys_isr,
++	.isr_threaded = NULL,
++	.wake_isr_thread = false,
++	.fw_ops = &ipu4p_fw_isys_ops,
++};
++
+ static const struct ipu6_auxdrv_data ipu4p_isys_auxdrv_data = {
+ 	.isr = ipu4p_isys_isr,
+ 	.isr_threaded = NULL,
+diff --git a/drivers/media/pci/intel/ipu6/ipu6.c b/drivers/media/pci/intel/ipu6/ipu6.c
+index 9d188c9c2..a40c8a53a 100644
+--- a/drivers/media/pci/intel/ipu6/ipu6.c
++++ b/drivers/media/pci/intel/ipu6/ipu6.c
+@@ -34,6 +34,7 @@
+ #include "ipu6-platform-buttress-regs.h"
+ #include "ipu6-platform-isys-csi2-reg.h"
+ #include "ipu6-platform-regs.h"
++#include "ipu4p-isys-csi2-regs.h"
+ #include "ipu7-isys-csi2-regs.h"
+ 
+ #define IPU6_PCI_BAR		0
+@@ -424,7 +425,8 @@ static void ipu6_internal_pdata_init(struct ipu6_device *isp)
+ 
+ 	/* IPU4 has the IPU4P subsystem layout and firmware stream limits */
+ 	if (IS_IPU4(isp) || IS_IPU4P(isp)) {
+-		isys_ipdata.csi2.nports = IPU4P_ISYS_CSI2_NPORTS;
++		isys_ipdata.csi2.nports = IS_IPU4(isp) ? IPU4_ISYS_CSI2_NPORTS :
++						       IPU4P_ISYS_CSI2_NPORTS;
+ 		isys_ipdata.num_parallel_streams = IPU4P_ISYS_MAX_STREAMS;
+ 		isys_ipdata.max_streams = IPU4P_ISYS_MAX_STREAMS;
+ 		isys_ipdata.sram_gran_shift = IPU4P_SRAM_GRANULARITY_SHIFT;
+-- 
+2.43.0
+

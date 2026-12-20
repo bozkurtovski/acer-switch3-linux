@@ -1,0 +1,14 @@
+[Unit]
+Description=Load Acer Switch 3 IPU4 camera driver stack
+After=systemd-udevd.service local-fs.target
+ConditionPathExists=/usr/local/sbin/acer-camera-load.sh
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# If all attempts inside the script fail, retry again shortly. The script
+# itself exits immediately without touching the stack when it is loaded.
+Restart=on-failure
+RestartSec=10
+ExecStart=/usr/local/sbin/acer-camera-load.sh
+TimeoutStartSec=180

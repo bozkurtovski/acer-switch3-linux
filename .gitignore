@@ -1,0 +1,24 @@
+# Proprietary Acer firmware (see camera/firmware/README.md)
+camera/firmware/*.bin
+
+# Local build outputs and Python caches
+__pycache__/
+*.pyc
+*.o
+*.ko
+*.mod
+*.mod.c
+*.cmd
+*.rpm
+*.log
+
+# Local hardware dumps, experiments and third-party reference trees
+camera/acpi/
+camera/logs/
+camera/refs/
+camera/sp7-ipu4-camera/
+camera/intel-camera-drivers/
+camera/ipu4-drivers/
+
+# Full upstream checkout metadata; patched kernel source is vendored
+camera/ipu4-driver/.git/

@@ -1,0 +1,22 @@
+--- a/src/libcamera/software_isp/debayer_cpu.cpp
++++ b/src/libcamera/software_isp/debayer_cpu.cpp
+@@ -1164,9 +1164,16 @@
+ 		return {};
+ 	}
+ 
+-	return SizeRange(Size(patternSize.width, patternSize.height),
+-			 Size((inputSize.width - 2 * patternSize.width) & ~(patternSize.width - 1),
+-			      (inputSize.height - 2 * borderHeight) & ~(patternSize.height - 1)),
++	/*
++	 * Acer Switch 3 IPU4: expose only the full output size. The software
++	 * ISP debayers a center window without scaling smaller outputs, so
++	 * advertising a range lets PipeWire/GStreamer clients negotiate a
++	 * small resolution and receive a magnified crop. Clients can scale
++	 * the full frame themselves.
++	 */
++	Size fullSize((inputSize.width - 2 * patternSize.width) & ~(patternSize.width - 1),
++		      (inputSize.height - 2 * borderHeight) & ~(patternSize.height - 1));
++	return SizeRange(fullSize, fullSize,
+ 			 patternSize.width, patternSize.height);
+ }
+ 

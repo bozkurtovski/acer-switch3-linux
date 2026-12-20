@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+#
+# Acer Switch 3 (SW312-31) with BIOS V1.15 reports the board name "Tahiti"
+# instead of "Tahiti_S" used by the upstream 60-sensor.hwdb entry.
+# Without this mount matrix the accelerometer axes are wrong and GNOME/KDE
+# screen auto-rotation turns the display in the wrong direction regardless
+# of how the tablet is held.
+sensor:modalias:acpi:BOSC0200:*:dmi:*:svnAcer:*:rnTahiti:*
+ ACCEL_MOUNT_MATRIX=0, -1, 0; -1, 0, 0; 0, 0, 1

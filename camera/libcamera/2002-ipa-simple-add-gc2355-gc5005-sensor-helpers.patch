@@ -1,0 +1,31 @@
+--- a/src/ipa/libipa/camera_sensor_helper.cpp
++++ b/src/ipa/libipa/camera_sensor_helper.cpp
+@@ -520,6 +520,28 @@
+ };
+ REGISTER_CAMERA_SENSOR_HELPER("gc08a3", CameraSensorHelperGc08a3)
+ 
++class CameraSensorHelperGc2355 : public CameraSensorHelper
++{
++public:
++	CameraSensorHelperGc2355()
++	{
++		/* Gain control: 64 = 1x, 512 = 8x. */
++		gain_ = AnalogueGainLinear{ 1, 0, 0, 64 };
++	}
++};
++REGISTER_CAMERA_SENSOR_HELPER("gc2355", CameraSensorHelperGc2355)
++
++class CameraSensorHelperGc5005 : public CameraSensorHelper
++{
++public:
++	CameraSensorHelperGc5005()
++	{
++		/* Gain control: 64 = 1x, 1024 = 16x. */
++		gain_ = AnalogueGainLinear{ 1, 0, 0, 64 };
++	}
++};
++REGISTER_CAMERA_SENSOR_HELPER("gc5005", CameraSensorHelperGc5005)
++
+ class CameraSensorHelperHm1246 : public CameraSensorHelper
+ {
+ public:

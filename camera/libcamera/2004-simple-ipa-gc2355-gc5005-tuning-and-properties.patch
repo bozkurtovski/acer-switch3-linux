@@ -1,0 +1,88 @@
+--- a/src/ipa/simple/data/meson.build
++++ b/src/ipa/simple/data/meson.build
+@@ -2,6 +2,8 @@
+ 
+ conf_files = files([
+     'uncalibrated.yaml',
++    'gc2355.yaml',
++    'gc5005.yaml',
+ ])
+ 
+ # The install_dir must match the name from the IPAModuleInfo
+--- /dev/null
++++ b/src/ipa/simple/data/gc2355.yaml
+@@ -0,0 +1,21 @@
++# SPDX-License-Identifier: CC0-1.0
++# Simple software-ISP tuning for the GalaxyCore GC2355 front camera.
++%YAML 1.1
++---
++version: 1
++algorithms:
++  - BlackLevel:
++  - Awb:
++  - Ccm:
++      ccms:
++        - ct: 2856
++          ccm: [ 1.75, -0.60, -0.15,
++                 -0.35, 1.65, -0.30,
++                 -0.05, -0.45,  1.50 ]
++        - ct: 6500
++          ccm: [ 1.55, -0.45, -0.10,
++                 -0.30, 1.55, -0.25,
++                 -0.05, -0.30,  1.35 ]
++  - Adjust:
++  - Agc:
++...
+--- /dev/null
++++ b/src/ipa/simple/data/gc5005.yaml
+@@ -0,0 +1,21 @@
++# SPDX-License-Identifier: CC0-1.0
++# Simple software-ISP tuning for the GalaxyCore GC5005 back camera.
++%YAML 1.1
++---
++version: 1
++algorithms:
++  - BlackLevel:
++  - Awb:
++  - Ccm:
++      ccms:
++        - ct: 2856
++          ccm: [ 1.75, -0.60, -0.15,
++                 -0.35, 1.65, -0.30,
++                 -0.05, -0.45,  1.50 ]
++        - ct: 6500
++          ccm: [ 1.55, -0.45, -0.10,
++                 -0.30, 1.55, -0.25,
++                 -0.05, -0.30,  1.35 ]
++  - Adjust:
++  - Agc:
++...
+--- a/src/libcamera/sensor/camera_sensor_properties.cpp
++++ b/src/libcamera/sensor/camera_sensor_properties.cpp
+@@ -132,6 +132,26 @@
+ 				.hblankDelay = 2
+ 			},
+ 		} },
++		{ "gc2355", {
++			.unitCellSize = { 1750, 1750 },
++			.testPatternModes = {},
++			.sensorDelays = {
++				.exposureDelay = 2,
++				.gainDelay = 2,
++				.vblankDelay = 2,
++				.hblankDelay = 2
++			},
++		} },
++		{ "gc5005", {
++			.unitCellSize = { 1120, 1120 },
++			.testPatternModes = {},
++			.sensorDelays = {
++				.exposureDelay = 2,
++				.gainDelay = 2,
++				.vblankDelay = 2,
++				.hblankDelay = 2
++			},
++		} },
+ 		{ "hi846", {
+ 			.unitCellSize = { 1120, 1120 },
+ 			.testPatternModes = {

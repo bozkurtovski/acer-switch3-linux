@@ -1,0 +1,22 @@
+diff --git a/src/linux/up-device-supply.c b/src/linux/up-device-supply.c
+index 845d257..fa2c57d 100644
+--- a/src/linux/up-device-supply.c
++++ b/src/linux/up-device-supply.c
+@@ -654,6 +654,17 @@ up_device_supply_coldplug (UpDevice *device)
+ 		is_power_supply = TRUE;
+ 	}
+ 
++	/* Ignore device-scope power supplies that the hardware explicitly
++	 * reports as not present (for example the phantom stylus battery on
++	 * Elan HID touchscreens). If such a device later reports a real
++	 * battery, its udev "change" event will make UPower add it again. */
++	if (!is_power_supply &&
++	    g_udev_device_has_sysfs_attr_uncached (native, "present") &&
++	    !g_udev_device_get_sysfs_attr_as_boolean_uncached (native, "present")) {
++		g_debug ("Ignoring absent device power supply %s", native_path);
++		return FALSE;
++	}
++
+ 	/* we don't use separate ACs for devices */
+ 	if (is_power_supply == FALSE &&
+ 	    !g_udev_device_has_sysfs_attr_uncached (native, "capacity") &&

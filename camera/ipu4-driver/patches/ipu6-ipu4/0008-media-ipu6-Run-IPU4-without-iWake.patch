@@ -1,0 +1,50 @@
+From 619ba14d6b299f1142b61cdbe5f67dc310a85c35 Mon Sep 17 00:00:00 2001
+From: Andreas Helbech Kleist <andreaskleist@gmail.com>
+Date: Sun, 11 Oct 2026 05:21:57 +0000
+Subject: [PATCH 08/10] media: ipu6: Run IPU4 without iWake
+
+When a stream starts or stops, the driver sends the iWake watermark
+settings to the ISYS firmware as proxy tokens (GDA threshold and
+enable, as on IPU4P) and updates the buttress LTR/DID values. The IPU4
+reference driver does neither: on IPU4 hardware no proxy token is ever
+sent and the buttress fabric control register is never written while
+streaming. Each proxy token waits up to 100 ms for a response that
+IPU4 firmware is not known to send, so the stream start is delayed and
+logs "write 2 failed -110" and "write 1 failed -110".
+
+Skip the stream watermark update on IPU4, as is done for IPU7. The
+LTR/DID values are already left alone at ISYS suspend on IPU4.
+
+Signed-off-by: Andreas Helbech Kleist <andreaskleist@gmail.com>
+---
+ drivers/media/pci/intel/ipu6/ipu6-isys-csi2.c | 7 +++++--
+ 1 file changed, 5 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/media/pci/intel/ipu6/ipu6-isys-csi2.c b/drivers/media/pci/intel/ipu6/ipu6-isys-csi2.c
+index 4ce2e9b36..85354905f 100644
+--- a/drivers/media/pci/intel/ipu6/ipu6-isys-csi2.c
++++ b/drivers/media/pci/intel/ipu6/ipu6-isys-csi2.c
+@@ -359,7 +359,9 @@ static void ipu6_isys_csi2_setup_watermark(struct ipu6_isys_csi2 *csi2,
+ 	s64 link_freq;
+ 	int ret;
+ 
+-	if (IS_IPU7(csi2->asd.isys->adev->isp) ||
++	/* IPU4 runs without iWake: no watermark proxy writes, no LTR/DID. */
++	if (IS_IPU4(csi2->asd.isys->adev->isp) ||
++	    IS_IPU7(csi2->asd.isys->adev->isp) ||
+ 	    IS_IPU8(csi2->asd.isys->adev->isp))
+ 		return;
+ 
+@@ -414,7 +416,8 @@ static void ipu6_isys_csi2_setup_watermark(struct ipu6_isys_csi2 *csi2,
+ 
+ static void ipu6_isys_csi2_clear_watermark(struct ipu6_isys_csi2 *csi2)
+ {
+-	if (IS_IPU7(csi2->asd.isys->adev->isp) ||
++	if (IS_IPU4(csi2->asd.isys->adev->isp) ||
++	    IS_IPU7(csi2->asd.isys->adev->isp) ||
+ 	    IS_IPU8(csi2->asd.isys->adev->isp))
+ 		return;
+ 
+-- 
+2.43.0
+

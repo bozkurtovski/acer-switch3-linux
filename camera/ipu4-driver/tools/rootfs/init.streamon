@@ -1,0 +1,83 @@
+#!/bin/sh
+# M5b init: load the driver, run /bin/streamon to walk the v4l2
+# capture API one ioctl at a time. Each STREAM:STEP marker on the
+# serial console tells streamon-smoke.sh how far we got.
+
+PATH=/bin:/sbin
+export PATH
+
+mount -t proc     none /proc
+mount -t sysfs    none /sys
+mount -t debugfs none /sys/kernel/debug 2>/dev/null || true
+mount -t devtmpfs none /dev 2>/dev/null || true
+
+mount -t 9p -o trans=virtio tests /mnt/tests 2>/dev/null || true
+
+for m in v4l2-async v4l2-fwnode \
+	videobuf2-common videobuf2-memops videobuf2-v4l2 videobuf2-dma-sg \
+	virt-sensor intel-ipu4; do
+	ko=/lib/modules/$m.ko
+	[ -f "$ko" ] || continue
+	insmod "$ko" dyndbg=+p 2>&1 || true
+done
+if grep -q '^intel_ipu4 .* Live' /proc/modules 2>/dev/null; then
+	insmod /lib/modules/intel-ipu4-isys.ko dyndbg=+p 2>&1 || true
+fi
+
+# Optional: crank up dyndbg on the ipu4 source files so setup_video's
+# dev_dbg() output appears when iterating on streaming bugs.
+if [ -n "$IPU4_DYNDBG" ] && [ -w /sys/kernel/debug/dynamic_debug/control ]; then
+	echo 'file ipu6-isys-video.c +p' > /sys/kernel/debug/dynamic_debug/control 2>/dev/null
+	echo 'file ipu6-isys-queue.c +p' > /sys/kernel/debug/dynamic_debug/control 2>/dev/null
+	echo 'file ipu6-isys-subdev.c +p' > /sys/kernel/debug/dynamic_debug/control 2>/dev/null
+	echo 'file ipu6-isys.c +p' > /sys/kernel/debug/dynamic_debug/control 2>/dev/null
+fi
+
+# Wait for the v4l2 core to publish /dev/video0 (async-bind happens
+# after ipu6_pci_probe returns).
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+	[ -e /dev/video0 ] && break
+	sleep 1
+done
+
+# The CSI-2 receiver subdev of port 0 (the virt-sensor's), by name:
+# streamon sets its sink pad to the sensor's format.
+csi2_subdev=
+for n in /sys/class/video4linux/v4l-subdev*; do
+	[ "$(cat "$n/name" 2>/dev/null)" = "Intel IPU4 CSI2 0" ] &&
+		csi2_subdev="/dev/${n##*/}"
+done
+
+if [ ! -e /dev/video0 ]; then
+	echo "STREAM:fail step=node_present errno=2 (no /dev/video0)"
+	echo "STREAM:done"
+	poweroff -f
+fi
+
+/bin/streamon /dev/video0 /dev/media0 $csi2_subdev
+echo "STREAM:done"
+
+# Harvest gcov counters onto the 9p share so the host can run lcov.
+# debugfs's .gcda files report size=0 to stat() (they're streamed on
+# read), so `tar` under-captures them. Round-trip through `cat` into
+# a regular-file scratch tree, which reads to EOF and writes real
+# bytes, then tar that. .gcno files live in the build tree on the
+# host already and don't need to travel.
+if [ -d /sys/kernel/debug/gcov ] && [ -d /mnt/tests ]; then
+	mkdir -p /tmp/gcov
+	cd /sys/kernel/debug/gcov
+	find . -name '*.gcda' | while read -r gcda; do
+		mkdir -p "/tmp/gcov/$(dirname "$gcda")"
+		cat "$gcda" > "/tmp/gcov/$gcda"
+	done
+	cd /
+	if tar -cf /mnt/tests/gcov.tar -C /tmp/gcov . 2>/dev/null; then
+		echo "GCOV:harvested $(find /tmp/gcov -name '*.gcda' | wc -l) gcda, $(wc -c < /mnt/tests/gcov.tar) bytes"
+	else
+		echo "GCOV:fail step=tar errno=$?"
+	fi
+else
+	echo "GCOV:skipped (no /sys/kernel/debug/gcov or /mnt/tests)"
+fi
+
+poweroff -f

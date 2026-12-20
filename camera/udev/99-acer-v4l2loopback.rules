@@ -1,0 +1,3 @@
+# Permissions for the v4l2loopback virtual cameras fed from the IPU4 sensors.
+SUBSYSTEM=="video4linux", ATTR{name}=="Acer_Front", GROUP="video", MODE="0660", TAG+="uaccess"
+SUBSYSTEM=="video4linux", ATTR{name}=="Acer_Back", GROUP="video", MODE="0660", TAG+="uaccess"

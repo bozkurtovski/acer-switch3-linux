@@ -1,0 +1,78 @@
+From c8d62b7b4a1a61d528ca8557ba70525c343ea2eb Mon Sep 17 00:00:00 2001
+From: Andreas Helbech Kleist <andreaskleist@gmail.com>
+Date: Sun, 11 Oct 2026 00:17:04 +0000
+Subject: [PATCH 07/10] media: ipu6: Support the IPU4 SysCom queue layout
+
+IPU4 keeps the SysCom registers in ISYS DMEM like IPU4P, with the same
+management registers 0 to 5, but its firmware has no dual contexts and
+does not reserve registers 6 and 7: the queue read and write pointers
+start at register 6, not 8. With IPU4P's layout the driver and the
+firmware disagree about where every queue's pointers are, so no message
+reaches the firmware's queue and the first stream open times out.
+
+Add a SysCom configuration flag for firmware without dual contexts,
+which starts the queue pointers at register 6, and set it for IPU4.
+
+Signed-off-by: Andreas Helbech Kleist <andreaskleist@gmail.com>
+---
+ drivers/media/pci/intel/ipu6/ipu4p-fw-isys.c |  1 +
+ drivers/media/pci/intel/ipu6/ipu6-fw-com.c   | 10 ++++++++--
+ drivers/media/pci/intel/ipu6/ipu6-fw-com.h   |  2 ++
+ 3 files changed, 11 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/media/pci/intel/ipu6/ipu4p-fw-isys.c b/drivers/media/pci/intel/ipu6/ipu4p-fw-isys.c
+index b82053f15..e3ff55c4d 100644
+--- a/drivers/media/pci/intel/ipu6/ipu4p-fw-isys.c
++++ b/drivers/media/pci/intel/ipu6/ipu4p-fw-isys.c
+@@ -258,6 +258,7 @@ ipu4p_fw_isys_fwcom_cfg_init(struct ipu6_isys *isys,
+ 	fwcom_cfg->specific_addr = isys_fw_cfg;
+ 	fwcom_cfg->specific_size = sizeof(*isys_fw_cfg);
+ 	fwcom_cfg->dmem_syscom = true;
++	fwcom_cfg->syscom_no_dual_ctx = IS_IPU4(isys->adev->isp);
+ 
+ 	return 0;
+ 
+diff --git a/drivers/media/pci/intel/ipu6/ipu6-fw-com.c b/drivers/media/pci/intel/ipu6/ipu6-fw-com.c
+index fc2fe6f3f..14cd5b2f5 100644
+--- a/drivers/media/pci/intel/ipu6/ipu6-fw-com.c
++++ b/drivers/media/pci/intel/ipu6/ipu6-fw-com.c
+@@ -110,6 +110,8 @@ enum ipu4p_regmem_id {
+ 	IPU4P_SYSCOM_CONFIG_REG = 1,
+ 	IPU4P_SYSCOM_STATE_REG = 2,
+ 	IPU4P_SYSCOM_COMMAND_REG = 3,
++	/* IPU4 firmware has no dual contexts; its queues start here. */
++	IPU4_SYSCOM_QPR_BASE_REG = 6,
+ 	/* Registers 6-7 reserved by ISYS firmware for dual contexts. */
+ 	IPU4P_SYSCOM_QPR_BASE_REG = 8,
+ };
+@@ -251,8 +253,12 @@ void *ipu6_fw_com_prepare(struct ipu6_fw_com_cfg *cfg,
+ 
+ 	/* initialize input queues */
+ 	offset += specific_size;
+-	res.reg = ctx->dmem_syscom ? IPU4P_SYSCOM_QPR_BASE_REG :
+-				     SYSCOM_QPR_BASE_REG;
++	if (!ctx->dmem_syscom)
++		res.reg = SYSCOM_QPR_BASE_REG;
++	else if (cfg->syscom_no_dual_ctx)
++		res.reg = IPU4_SYSCOM_QPR_BASE_REG;
++	else
++		res.reg = IPU4P_SYSCOM_QPR_BASE_REG;
+ 	res.host_address = (uintptr_t)(ctx->dma_buffer + offset);
+ 	res.vied_address = ctx->dma_addr + offset;
+ 	for (i = 0; i < cfg->num_input_queues; i++)
+diff --git a/drivers/media/pci/intel/ipu6/ipu6-fw-com.h b/drivers/media/pci/intel/ipu6/ipu6-fw-com.h
+index 0323d8e48..50c000c74 100644
+--- a/drivers/media/pci/intel/ipu6/ipu6-fw-com.h
++++ b/drivers/media/pci/intel/ipu6/ipu6-fw-com.h
+@@ -32,6 +32,8 @@ struct ipu6_fw_com_cfg {
+ 
+ 	unsigned int buttress_boot_offset;
+ 	bool dmem_syscom;
++	/* DMEM SysCom without the registers reserved for dual contexts */
++	bool syscom_no_dual_ctx;
+ };
+ 
+ void *ipu6_fw_com_prepare(struct ipu6_fw_com_cfg *cfg,
+-- 
+2.43.0
+
