@@ -4,10 +4,11 @@ After=wireplumber.service
 
 [Service]
 Type=oneshot
-# Wait up to 4 minutes for the IPU4 media device and both sensor drivers,
-# give udev/ACL a moment to settle, then restart WirePlumber so its
-# libcamera monitor enumerates both cameras.
-ExecStart=/bin/bash -c 'for i in $(seq 1 240); do if [ -e /dev/media0 ] && [ -e /sys/bus/i2c/drivers/gc2355/i2c-GCSN2355:00 ] && [ -e /sys/bus/i2c/drivers/gc5005/i2c-GCSN5005:00 ]; then sleep 2; exec systemctl --user try-restart wireplumber.service; fi; sleep 1; done; exit 0'
+# Wait up to 4 minutes for the IPU4 media device and both sensor drivers.
+# Only restart WirePlumber if both libcamera camera nodes are not already
+# exposed; restarting it at login breaks apps (e.g. Kamoso) that were
+# restored by the session and already opened a camera stream.
+ExecStart=/bin/bash -c 'for i in $(seq 1 240); do if [ -e /dev/media0 ] && [ -e /sys/bus/i2c/drivers/gc2355/i2c-GCSN2355:00 ] && [ -e /sys/bus/i2c/drivers/gc5005/i2c-GCSN5005:00 ]; then sleep 2; if out=$(pw-dump 2>/dev/null) && grep -q "libcamera_input.*CAM5" <<<"$out" && grep -q "libcamera_input.*CAM3" <<<"$out"; then exit 0; fi; exec systemctl --user try-restart wireplumber.service; fi; sleep 1; done; exit 0'
 
 [Install]
 WantedBy=default.target

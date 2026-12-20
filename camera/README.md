@@ -131,8 +131,10 @@ Builds serial RPMs from the Fedora 0.7.2 SRPM with the project patches
   - `Internal back camera`
 - `cam -c 1 --capture=10 --file=/tmp/front-#.ppm`
 - `cam -c 2 --capture=10 --file=/tmp/back-#.ppm`
-- KDE Kamera (`kamoso`) uses the PipeWire libcamera camera nodes once
-  WirePlumber has been restarted (`camera-wireplumber-refresh.service`).
+- KDE Kamera (`kamoso`) uses the PipeWire libcamera camera nodes. The
+  `camera-wireplumber-refresh.service` unit waits for the IPU4 driver, and
+  restarts WirePlumber only when one of the two cameras is missing from
+  PipeWire, so a Kamoso window restored at login is not interrupted.
   Use the **Switch Camera** toolbar button or the camera dropdown at the top
   of the left effects drawer to switch between the front and back cameras.
 - The Plasma tray camera indicator is visible only while a camera is active
