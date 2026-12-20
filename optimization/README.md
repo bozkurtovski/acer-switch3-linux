@@ -53,19 +53,39 @@ done
 
 ## Optional further savings (no visual changes)
 
-- **Close unused browser windows**: Chromium with many tabs/renderers can use
-  hundreds of MB; it is usually the largest memory consumer on 4 GB.
-- **Disable Baloo file indexing if you do not use file-content search**:
+Verified on the Acer Switch 3 test system:
+
+- **Disable Baloo file indexing** (if file-content search is not needed):
 
   ```bash
   balooctl6 disable
+  balooctl6 purge
   ```
 
-  Frees a few dozen MB and reduces background I/O on eMMC; Dolphin file search
-  becomes slower/incomplete. Re-enable with `balooctl6 enable`.
-- **KDE Connect**: if unused, disable its autostart (`kdeconnectd` ~40 MB).
-- **PackageKit/Discover daemon** (`packagekitd` ~40 MB) is only needed for
-  graphical update management; `dnf` updates work without it.
+  Frees a few dozen MB, removes the index and stops background I/O on eMMC;
+  Dolphin file search becomes slower/incomplete. Re-enable with
+  `balooctl6 enable`.
+
+- **Remove Discover and Flatpak CLI** (updates are done with `dnf`):
+
+  ```bash
+  sudo dnf remove plasma-discover plasma-discover-notifier flatpak flatpak-kcm \
+      PackageKit PackageKit-command-not-found PackageKit-glib
+  sudo rm -rf /var/lib/flatpak /var/cache/PackageKit
+  rm -rf ~/.local/share/flatpak ~/.var/app
+  ```
+
+  Notes:
+  - `flatpak-libs` is required by `plasma-workspace-libs` and
+    `PackageKit-Qt6` is required by `plasma-desktop`; those library packages
+    must stay even though Flatpak/Discover themselves are removed.
+  - Stop a left-over notifier process after removal:
+    `systemctl --user stop 'app-org.kde.discover.notifier@autostart.service'`.
+  - `xdg-document-portal.service` is part of `xdg-desktop-portal` and stays.
+
+- **Other memory users**: Chromium with many tabs/renderers is usually the
+  largest consumer on 4 GB; closing unused windows saves the most RAM. If KDE
+  Connect is unused, disable its autostart (`kdeconnectd` ~40 MB).
 - **Build dependencies**: after rebuilding the custom libcamera/Kamoso/Plasma
   applet/UPower packages, development packages can be removed again. Keep
   `akmods`, `dkms`, `gcc`, `make`, `kernel-devel` and `v4l2loopback` so the
