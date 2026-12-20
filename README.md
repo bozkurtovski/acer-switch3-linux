@@ -12,6 +12,7 @@ distributions. Each fix is self-contained in its own directory.
 | [`auto-rotation/`](auto-rotation/README.md) | Screen auto-rotation / accelerometer mount matrix for Acer Switch 3 units whose BIOS reports DMI board `Tahiti` instead of `Tahiti_S` (observed with BIOS V1.15). |
 | [`stylus-battery/`](stylus-battery/README.md) | Hides the phantom 0% stylus battery exposed by UPower from the Elan `04F3:24FE` touchscreen/stylus HID device (`POWER_SUPPLY_PRESENT=0`). |
 | [`tablet-mode/`](tablet-mode/README.md) | Dock-aware on-screen keyboard for KDE Plasma Wayland: no automatic OSK on touch while the Chicony `04F2:1558` keyboard dock is attached; tapping text fields with the touchscreen opens the Plasma OSK once the dock is detached. |
+| [`optimization/`](optimization/README.md) | 4 GB RAM / eMMC tuning: explicit `lzo-rle` RAM-sized zram, zram-friendly `vm.swappiness`/`page-cluster`, and lower dirty-page ratios for the eMMC. |
 
 ## Hardware status on Acer Switch 3 (SW312-31)
 
@@ -67,6 +68,12 @@ sudo dnf install -y libgudev1-devel polkit-devel meson gettext
 
 ```bash
 sudo ./tablet-mode/install.sh
+```
+
+### Performance / zram tuning
+
+```bash
+sudo ./optimization/install.sh
 ```
 
 ### Camera stack
