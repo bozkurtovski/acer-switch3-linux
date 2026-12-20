@@ -97,6 +97,39 @@ for f in swappiness page-cluster dirty_background_ratio dirty_ratio; do
 done
 ```
 
+## Boot / session speed-ups
+
+Applied on the Acer Switch 3 test system:
+
+- **Disable `NetworkManager-wait-online.service`** — it blocked
+  `network-online.target` for 3.8 s during boot; NetworkManager still brings
+  Wi-Fi up asynchronously and desktop apps wait for connectivity themselves:
+
+  ```bash
+  sudo systemctl disable NetworkManager-wait-online.service
+  ```
+
+- **Remove unused `dkms`** — v4l2loopback is built by `akmods`, not DKMS
+  (`akmod-v4l2loopback` requires `akmods`/`kmodtool` only). `dkms.service`
+  cost 1.8 s on the boot critical chain:
+
+  ```bash
+  sudo dnf remove dkms
+  ```
+
+  Keep `akmods`, `kmod-v4l2loopback` and `gcc`/`make`/`kernel-devel`.
+
+- **GRUB menu timeout** — reduced from 5 s to 2 s in `/etc/default/grub`
+  (`GRUB_TIMEOUT=2`) and regenerated with
+  `sudo grub2-mkconfig -o /boot/grub2/grub.cfg` (backup kept as
+  `/boot/grub2/grub.cfg.bak-acer-*`). Saves ~3 s of loader time; rescue and
+  UEFI firmware entries remain available.
+
+- **KDE session:** Baloo disabled above, and Discover/Flatpak removed. The
+  remaining largest startup service is `plasma-kded6`, which also rebuilds the
+  KDE service cache after package changes; it should settle after the first
+  login following package cleanup.
+
 ## Optional further savings (no visual changes)
 
 Verified on the Acer Switch 3 test system:
@@ -134,8 +167,9 @@ Verified on the Acer Switch 3 test system:
   Connect is unused, disable its autostart (`kdeconnectd` ~40 MB).
 - **Build dependencies**: after rebuilding the custom libcamera/Kamoso/Plasma
   applet/UPower packages, development packages can be removed again. Keep
-  `akmods`, `dkms`, `gcc`, `make`, `kernel-devel` and `v4l2loopback` so the
-  camera virtual-camera modules can be rebuilt on kernel updates.
+  `akmods`, `gcc`, `make`, `kernel-devel`, `kmod-v4l2loopback`,
+  `akmod-v4l2loopback` and `v4l2loopback` so the camera virtual-camera modules
+  can be rebuilt on kernel updates. (`dkms` is not needed.)
 
 ## License
 

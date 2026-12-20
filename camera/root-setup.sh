@@ -29,7 +29,7 @@ fi
 
 dnf install -y --setopt=install_weak_deps=False \
     gcc make binutils glibc-devel "kernel-devel-${KVER}" \
-    acpica-tools v4l-utils dkms pciutils usbutils
+    acpica-tools v4l-utils pciutils usbutils
 
 mkdir -p "$WORKDIR/acpi" "$WORKDIR/logs"
 
