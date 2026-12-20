@@ -119,11 +119,23 @@ Applied on the Acer Switch 3 test system:
 
   Keep `akmods`, `kmod-v4l2loopback` and `gcc`/`make`/`kernel-devel`.
 
-- **GRUB menu timeout** — reduced from 5 s to 2 s in `/etc/default/grub`
-  (`GRUB_TIMEOUT=2`) and regenerated with
+- **GRUB menu timeout** — set to `GRUB_TIMEOUT=0` and
+  `GRUB_TIMEOUT_STYLE=hidden` in `/etc/default/grub`, then regenerated with
   `sudo grub2-mkconfig -o /boot/grub2/grub.cfg` (backup kept as
-  `/boot/grub2/grub.cfg.bak-acer-*`). Saves ~3 s of loader time; rescue and
-  UEFI firmware entries remain available.
+  `/boot/grub2/grub.cfg.bak-acer-*`). The boot menu is not shown and the
+  default entry boots immediately; rescue/UEFI entries remain in the config.
+
+- **Plymouth BGRT splash** — install `plymouth-system-theme`, which provides
+  the `bgrt` theme using the firmware logo from
+  `/sys/firmware/acpi/bgrt/image`, then set it and rebuild the initrd:
+
+  ```bash
+  sudo dnf install plymouth-system-theme
+  sudo plymouth-set-default-theme bgrt -R
+  ```
+
+  `/etc/plymouth/plymouthd.conf` should contain `Theme=bgrt`, and the kernel
+  command line keeps `rhgb quiet`.
 
 - **KDE session:** Baloo disabled above, and Discover/Flatpak removed. The
   remaining largest startup service is `plasma-kded6`, which also rebuilds the
