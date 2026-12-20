@@ -11,6 +11,7 @@ distributions. Each fix is self-contained in its own directory.
 | [`camera/`](camera/README.md) | Full camera stack for the two built-in sensors (GC2355 front + GC5005 back on IPU4 `8086:5a88`): kernel driver with legacy Windows firmware ABI, sensor drivers, libcamera patches/tuning, Kamoso camera switcher, on-demand v4l2loopback cameras for Zoom, Plasma tray indicator, boot/timer and suspend-resume recovery. |
 | [`auto-rotation/`](auto-rotation/README.md) | Screen auto-rotation / accelerometer mount matrix for Acer Switch 3 units whose BIOS reports DMI board `Tahiti` instead of `Tahiti_S` (observed with BIOS V1.15). |
 | [`stylus-battery/`](stylus-battery/README.md) | Hides the phantom 0% stylus battery exposed by UPower from the Elan `04F3:24FE` touchscreen/stylus HID device (`POWER_SUPPLY_PRESENT=0`). |
+| [`tablet-mode/`](tablet-mode/README.md) | Dock-aware on-screen keyboard for KDE Plasma Wayland: no automatic OSK on touch while the Chicony `04F2:1558` keyboard dock is attached; tapping text fields with the touchscreen opens the Plasma OSK once the dock is detached. |
 
 ## Hardware status on Acer Switch 3 (SW312-31)
 
@@ -22,6 +23,7 @@ Tested on Fedora 45 KDE, BIOS V1.15, kernel `7.3.9-300.fc45.x86_64`:
 | Screen auto-rotation | **Works** with `auto-rotation/` | BOSC0200 accelerometer, DMI board `Tahiti`; `monitor-sensor` reports orientation. |
 | Touchscreen + active stylus | Works | Elan `04F3:24FE`, `hid-multitouch`; phantom 0% stylus battery hidden with `stylus-battery/`. |
 | Detachable keyboard + touchpad | Works | Chicony `04F2:1558`; upstream libinput Acer quirk sets keyboard as internal. Tap-to-click is a user preference in KDE. |
+| Tablet mode / on-screen keyboard | **Works** with `tablet-mode/` | No `SW_TABLET_MODE` switch; KWin derives tablet mode from touch/pointer devices. The user service disables automatic OSK on touch while the dock is attached and enables it when detached. |
 | Audio | Works (recognized) | Realtek ALC256 with speaker, headphone and internal/external mic routes; test speaker/mic/headset on your unit. |
 | Wi-Fi | Works | Intel Wireless-AC 7265 (`iwlwifi`, firmware loaded, 5 GHz association). |
 | Bluetooth | Hardware/firmware works | Intel `8087:0a2a`; disabled in the tested session via `rfkill` soft-block (user toggle). |
@@ -59,6 +61,12 @@ sudo ./auto-rotation/install.sh
 ```bash
 sudo dnf install -y libgudev1-devel polkit-devel meson gettext
 ./stylus-battery/upower/rebuild-upower.sh
+```
+
+### Dock-aware on-screen keyboard (KDE Plasma Wayland)
+
+```bash
+sudo ./tablet-mode/install.sh
 ```
 
 ### Camera stack

@@ -1,0 +1,13 @@
+[Unit]
+Description=Acer Switch 3 dock-aware on-screen keyboard mode (KWin)
+After=graphical-session.target plasma-kwin_wayland.service
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/acer-switch3-dock-mode.py
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target

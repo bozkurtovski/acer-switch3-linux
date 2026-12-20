@@ -88,6 +88,20 @@ run_desktop_systemctl() {
     run systemctl --user "$@"
 }
 
+run_desktop() {
+    if [ "$(id -u)" -eq 0 ] && [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != "root" ]; then
+        local uid_num
+        uid_num="$(id -u "$SUDO_USER" 2>/dev/null || true)"
+        if [ -n "$uid_num" ] && [ -S "/run/user/$uid_num/bus" ]; then
+            sudo -u "$SUDO_USER" env XDG_RUNTIME_DIR="/run/user/$uid_num" \
+                DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid_num/bus" \
+                "$@" 2>&1 || true
+            return
+        fi
+    fi
+    "$@" 2>&1 || true
+}
+
 section "System and DMI"
 run uname -srm
 if [ -r /etc/os-release ]; then
@@ -174,7 +188,7 @@ if command -v aplay >/dev/null; then run aplay -l; fi
 if command -v arecord >/dev/null; then run arecord -l; fi
 if command -v wpctl >/dev/null; then
     echo '--- wpctl status (Audio/Video sections; client names omitted) ---'
-    wpctl status 2>/dev/null | awk '/^Audio/{show=1} show' | head -120
+    run_desktop wpctl status | awk '/^Audio/{show=1} show' | head -120
 fi
 if command -v amixer >/dev/null; then
     run amixer -c0 scontrols
@@ -188,6 +202,25 @@ fi
 if command -v systemctl >/dev/null; then
     run systemctl is-active NetworkManager.service bluetooth.service
 fi
+
+section "Tablet mode and dock"
+printf 'Keyboard dock (04f2:1558): '
+dock_found=0
+for vf in /sys/bus/usb/devices/*/idVendor; do
+    [ -r "$vf" ] || continue
+    if [ "$(cat "$vf" 2>/dev/null)" = "04f2" ] && \
+       [ "$(cat "$(dirname "$vf")/idProduct" 2>/dev/null)" = "1558" ]; then
+        dock_found=1
+        break
+    fi
+done
+[ "$dock_found" -eq 1 ] && echo "attached" || echo "detached"
+printf 'KWin tabletMode: '
+run_desktop busctl --user get-property org.kde.KWin /org/kde/KWin org.kde.KWin.TabletModeManager tabletMode
+printf 'KWin VirtualKeyboard mode (0=Never 1=NonMouseInput 2=AnyInput): '
+run_desktop busctl --user get-property org.kde.KWin /VirtualKeyboard org.kde.kwin.VirtualKeyboard mode
+printf 'Dock-mode user service: '
+run_desktop systemctl --user is-active acer-switch3-dock-mode.service
 
 section "Camera stack"
 run bash -lc 'command -v cam >/dev/null && timeout 10 cam -l'
