@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Acer Switch 3 (eMMC DF4064 / SD SE32G)
+# BFQ adds CPU overhead on the dual-core Celeron; mq-deadline is a lighter
+# scheduler for flash storage. Keep read-ahead modest (256 KiB) instead of
+# 4 MiB so small random reads do not waste eMMC bandwidth.
+ACTION=="add|change", SUBSYSTEM=="block", KERNEL=="mmcblk[0-9]", \
+    ATTR{queue/scheduler}="mq-deadline", ATTR{queue/read_ahead_kb}="256"

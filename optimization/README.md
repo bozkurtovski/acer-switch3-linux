@@ -26,6 +26,50 @@ trade-offs explicit and tune swap/cache behavior for the hardware.
 | `vm.dirty_background_ratio` | `5` | Start flushing dirty pages earlier on slow eMMC. |
 | `vm.dirty_ratio` | `15` | Avoid large dirty write bursts that stall the UI/disk. |
 
+## eMMC optimization
+
+- **Scheduler:** `mq-deadline` instead of Fedora's default `bfq` on the
+  `mmcblk[0-9]` devices. BFQ is designed for rotating disks and adds CPU
+  overhead on the dual-core Celeron; `mq-deadline` is lighter for eMMC/SD.
+- **Read-ahead:** `256 KiB` instead of `4 MiB` for better small random reads.
+  Persisted by `99-acer-switch3-emmc.rules`.
+
+- **Mount options:** Btrfs already uses `compress=zstd:1,ssd,discard=async`
+  and is mounted with `noatime` for `/`, `/home` and `/boot` to reduce eMMC
+  metadata writes. Verify:
+
+  ```bash
+  findmnt -n -o TARGET,OPTIONS / /home /boot
+  ```
+
+- **TRIM:** `fstrim.timer` is enabled weekly; run `sudo fstrim -av` when
+  needed. Native `discard=async` is already active on Btrfs.
+
+- **Journal:** persistent journal capped at 50 MiB (`SystemMaxUse=50M`) via
+  `99-acer-switch3-journald.conf`.
+
+- **Swap traffic:** zram + the sysctl tuning above keeps swap in RAM, avoiding
+  eMMC writes. `plocate-updatedb.timer` still scans the filesystem daily; if
+  you do not use `locate`, disable it to avoid background eMMC I/O.
+
+## Disable printer services at boot (keep packages installed)
+
+CUPS socket/path activation starts printing services at boot even when no
+printer is used. Disable them; packages remain installed and can be started on
+demand:
+
+```bash
+sudo systemctl disable --now cups.path cups.socket cups.service cups-browsed.service
+```
+
+When a printer is needed:
+
+```bash
+sudo systemctl start cups.socket
+# or permanently re-enable:
+# sudo systemctl enable --now cups.socket cups.path
+```
+
 ## Install
 
 ```bash
@@ -36,7 +80,9 @@ This installs:
 
 - `/etc/systemd/zram-generator.conf`
 - `/etc/sysctl.d/99-acer-switch3-zram.conf`
-- applies sysctl immediately.
+- `/etc/udev/rules.d/99-acer-switch3-emmc.rules`
+- `/etc/systemd/journald.conf.d/99-acer-switch3-journald.conf`
+- applies sysctl/eMMC/journald settings immediately.
 
 The zram-generator config is used at the next boot. The current zram0 already
 uses the same effective settings (`lzo-rle`, RAM-sized logical swap).
