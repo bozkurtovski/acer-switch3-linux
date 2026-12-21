@@ -1,0 +1,13 @@
+[Unit]
+Description=Disable unnecessary wake sources before sleep (Acer Switch 3)
+DefaultDependencies=no
+Before=sleep.target
+ConditionPathExists=/usr/local/sbin/acer-switch3-sleep-power.sh
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/acer-switch3-sleep-power.sh
+TimeoutStartSec=10
+
+[Install]
+WantedBy=sleep.target

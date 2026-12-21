@@ -70,6 +70,28 @@ sudo systemctl start cups.socket
 # sudo systemctl enable --now cups.socket cups.path
 ```
 
+## Sleep battery savings
+
+S3 deep sleep is already the active mode (`/sys/power/mem_sleep` shows
+`[deep]`, the lowest-power suspend state on this tablet). To make S3 drain as
+little as possible:
+
+- `acer-switch3-sleep-power.service` runs before `sleep.target` and disables
+  non-essential wake sources: both USB controllers (`RP02`/`XHC` and the USB
+  devices, including the detachable keyboard), the Elan HID battery/stylus
+  wake source, and AC-adapter wake. The lid switch and power button remain
+  wake-capable, so opening the keyboard cover or pressing the power button
+  still wakes the tablet. If you prefer keyboard wake, remove this service.
+- `acer-camera-suspend.service` stops WirePlumber, the virtual camera manager
+  and unloads the IPU4 camera stack before sleep, so no camera/GStreamer
+  process or IPU4 power domain stays active.
+- Wi-Fi wake (WoWLAN) is disabled and NetworkManager WiFi power-save is on;
+  Bluetooth is rfkill soft-blocked.
+- `tuned` is already on `balanced-battery`.
+
+Verify `/proc/acpi/wakeup` after a sleep test: `RP02` and `XHC` should be
+`*disabled`, while the lid switch and power button remain enabled.
+
 ## Install
 
 ```bash
@@ -82,6 +104,8 @@ This installs:
 - `/etc/sysctl.d/99-acer-switch3-zram.conf`
 - `/etc/udev/rules.d/99-acer-switch3-emmc.rules`
 - `/etc/systemd/journald.conf.d/99-acer-switch3-journald.conf`
+- `/usr/local/sbin/acer-switch3-sleep-power.sh` and
+  `/etc/systemd/system/acer-switch3-sleep-power.service`
 - applies sysctl/eMMC/journald settings immediately.
 
 The zram-generator config is used at the next boot. The current zram0 already

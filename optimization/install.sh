@@ -25,6 +25,12 @@ for d in /sys/block/mmcblk[0-9]; do
     echo mq-deadline > "$d/queue/scheduler" 2>/dev/null || true
     echo 256 > "$d/queue/read_ahead_kb" 2>/dev/null || true
 done
+install -m 755 "$HERE/acer-switch3-sleep-power.sh" \
+    /usr/local/sbin/acer-switch3-sleep-power.sh
+install -m 644 "$HERE/acer-switch3-sleep-power.service" \
+    /etc/systemd/system/acer-switch3-sleep-power.service
+systemctl daemon-reload
+systemctl enable acer-switch3-sleep-power.service
 systemctl restart systemd-journald || true
 journalctl --vacuum-size=50M >/dev/null 2>&1 || true
 
