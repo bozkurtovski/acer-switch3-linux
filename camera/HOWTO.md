@@ -34,7 +34,7 @@ version, so rebuild them after every kernel update.
 | Zoom / V4L2 apps | `v4l2loopback` virtual devices `Acer_Front` (`/dev/video50`) and `Acer_Back` (`/dev/video51`), fed on demand from libcamera via `virtual-camera-manager.py`; idle placeholders keep CPU low and cameras suspended. |
 | Desktop integration | WirePlumber hides raw IPU4 and loopback nodes so PipeWire/GStreamer apps see only the two libcamera cameras; udev skips `v4l_id` on raw IPU4 nodes and hides them from GStreamer. |
 | Tray icon | Custom Plasma Camera Indicator applet that shows the tray icon only while a camera is actually running, not merely present/idle. |
-| Boot / resume | systemd timer + retrying loader at boot; systemd-sleep hook queues a non-blocking resume recovery service. |
+| Boot / resume | systemd timer + retrying loader at boot; before sleep the IPU4 camera stack is unloaded (and the bmc150 accelerometer unbound), then a non-blocking resume service reloads/reprobes them after wake. |
 | Telegram | Official static Telegram Desktop under `/opt/telegram-desktop` because the RPMFusion package conflicts with system Qt 6.12. |
 
 ---
@@ -63,7 +63,8 @@ You also need the project files from this repository:
 - `drivers/` — GC2355/GC5005 sensor drivers
 - `libcamera/`, `kamoso/`, `plasma-cameraindicator/`
 - `systemd/`, `udev/`, `wireplumber/`
-- `install-persistent.sh`, `acer-camera-load.sh`, `acer-camera-resume.sh`
+- `install-persistent.sh`, `acer-camera-load.sh`, `acer-camera-suspend.sh`,
+  `acer-camera-resume.sh`
 - `virtual-camera-manager.py`
 
 ### User and build directory configuration
@@ -172,7 +173,10 @@ This installs and configures:
 - `/etc/modprobe.d/acer-camera.conf` (prevents early udev auto-loading)
 - `/usr/local/sbin/acer-camera-load.sh` + `acer-camera-load.timer`
   (`OnBootSec=10`, service retries on failure)
-- `/usr/local/sbin/acer-camera-resume.sh`,
+- `/usr/local/sbin/acer-camera-suspend.sh`,
+  `/etc/systemd/system/acer-camera-suspend.service` (linked into
+  `sleep.target.wants`, unloads the IPU4 stack before suspend),
+  `/usr/local/sbin/acer-camera-resume.sh`,
   `/etc/systemd/system/acer-camera-resume.service` and the
   `/usr/lib/systemd/system-sleep/acer-camera` hook
 - `/etc/udev/rules.d/60-persistent-v4l.rules` (skip `v4l_id` on IPU4 nodes),
@@ -264,10 +268,14 @@ back to `suspended` and the Plasma tray camera icon disappears.
   uncalibrated AWB-only output, but are not colorimeter-calibrated for each
   panel/lens. Replace the matrices with measured values if you have a color
   target.
-- **Suspend/resume:** conservative recovery is installed (reload only if
-  `/dev/media0`, sensor bindings or `intel_ipu4_isys` are missing, then
-  restart user services). It has not been physically suspend-tested on every
-  firmware/BIOS revision.
+- **Suspend/resume:** the custom IPU4 PCI driver's system-resume callback
+  fails with `Failed to get runtime PM`, leaving the camera hardware in a bad
+  state and freezing the system shortly after wake; the bmc150 accelerometer
+  also fails its resume write. `acer-camera-suspend.service` therefore stops
+  camera consumers, unloads the IPU4 modules and unbinds the accelerometer
+  before S3, and `acer-camera-resume.service` reprobes them cleanly after
+  wake. Reloading takes a few seconds; camera applications opened before
+  suspend should be restarted after resume.
 - **Kernel updates:** rebuild and reinstall both kernel module sets after
   every kernel upgrade.
 - **Module reload helper:** always stop WirePlumber as the desktop user
@@ -331,6 +339,21 @@ after the first few warm-up frames:
 cam -l
 cam -c 1 --capture=10 --file=/tmp/front-#.ppm
 ```
+
+### System freezes after wake from suspend
+
+Make sure the sleep-time cleanup and recovery units are installed and enabled:
+
+```bash
+systemctl status acer-camera-suspend.service acer-camera-resume.service
+systemctl is-enabled acer-camera-suspend.service
+```
+
+Before suspend the logs should show `IPU4 camera stack unloaded before sleep`;
+after resume `camera stack missing after resume; reloading` followed about
+5–10 seconds later by `camera resume handling started`, and `cam -l` should
+list both cameras again. If a camera app was open during suspend, close and
+reopen it after wake.
 
 ### Zoom does not see a usable camera
 

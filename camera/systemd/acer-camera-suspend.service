@@ -1,0 +1,19 @@
+[Unit]
+Description=Unload Acer Switch 3 IPU4 camera stack before sleep
+DefaultDependencies=no
+Before=sleep.target
+PartOf=sleep.target
+StopWhenUnneeded=yes
+ConditionPathExists=/usr/local/sbin/acer-camera-suspend.sh
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/acer-camera-suspend.sh
+# On normal resume (or if suspend is aborted) the sleep target stops and this
+# service stops; queue the existing recovery service to reload/reprobe.
+ExecStopPost=/usr/bin/systemctl --no-block start acer-camera-resume.service
+TimeoutStartSec=30
+
+[Install]
+WantedBy=sleep.target

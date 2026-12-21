@@ -108,10 +108,13 @@ This installs:
   fallback (in case a sensor module was still loaded during a retry), run by
   `acer-camera-load.timer` (`OnBootSec=10`); the service retries failed runs
   every 10 s with `Restart=on-failure`;
-- suspend/resume handling: the systemd-sleep hook
-  `/usr/lib/systemd/system-sleep/acer-camera` queues
-  `acer-camera-resume.service` after resume without blocking it; the service
-  reloads the stack only when it is missing, then restarts the virtual camera
+- suspend/resume handling: `acer-camera-suspend.service` runs before
+  `sleep.target` and cleanly stops the virtual camera manager and WirePlumber,
+  unloads the IPU4 camera modules, and unbinds the bmc150 accelerometer so
+  their broken system-resume paths are skipped. On resume the systemd-sleep
+  hook `/usr/lib/systemd/system-sleep/acer-camera` (and the prepare service's
+  `ExecStopPost`) queues `acer-camera-resume.service`, which reloads the
+  camera stack, rebinds the accelerometer, restarts the virtual camera
   manager and refreshes WirePlumber;
 - udev rules that stop `v4l_id` probing on raw IPU4 nodes and hide those nodes
   from GStreamer, plus permissions/udev rules for `v4l2loopback`;

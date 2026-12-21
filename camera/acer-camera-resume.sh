@@ -52,6 +52,15 @@ if ! stack_loaded; then
     fi
 fi
 
+# Rebind the accelerometer that was unbound before suspend so it is
+# reprobed cleanly instead of running its failing resume callback.
+if [ -e /sys/bus/i2c/devices/i2c-BOSC0200:00 ] && \
+   [ ! -e /sys/bus/i2c/devices/i2c-BOSC0200:00/driver ] && \
+   [ -e /sys/bus/i2c/drivers/bmc150_accel_i2c/bind ]; then
+    echo "i2c-BOSC0200:00" > \
+        /sys/bus/i2c/drivers/bmc150_accel_i2c/bind 2>/dev/null || true
+fi
+
 # Restart the on-demand virtual camera feeder (its GStreamer producers may
 # have been interrupted by suspend) and refresh WirePlumber's camera list.
 as_user systemctl --user restart --no-block \
