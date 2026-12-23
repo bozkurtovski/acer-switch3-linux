@@ -122,9 +122,10 @@ Run `install-persistent.sh` to install them into
 This downloads Fedora's libcamera 0.7.2 SRPM, applies the project patches
 (`2001` IPU4 simple pipeline, `2002` sensor helpers, `2003` full-frame output,
 `2004` tuning + static sensor properties, `2005` drop errored/warm-up frames,
-`2006` initial ISP parameters, `2007` unpadded 24-bit RGB stride), builds the
-RPMs serially, and upgrades `libcamera`, `libcamera-ipa` and `libcamera-tools`
-(release `6.ipu4.8` at the time of writing).
+`2006` initial ISP parameters, `2007` unpadded 24-bit RGB stride,
+`2008` skip packed Bayer duplicate configs), builds the RPMs serially, and
+upgrades `libcamera`, `libcamera-ipa` and `libcamera-tools` (release
+`6.ipu4.9` at the time of writing).
 
 Patches are in `libcamera/`.
 
@@ -325,7 +326,7 @@ systemctl --user start camera-wireplumber-refresh.service
 
 This was caused by libcamera completing requests with uninitialised buffers
 when early IPU4 frames had CSI-2 errors, and by unstable sensor start-up
-frames. Make sure libcamera `6.ipu4.8` or newer is installed:
+frames. Make sure libcamera `6.ipu4.9` or newer is installed:
 
 ```bash
 rpm -q libcamera libcamera-ipa

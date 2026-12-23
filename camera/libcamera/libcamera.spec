@@ -1,6 +1,6 @@
 Name:           libcamera
 Version:        0.7.2
-Release:        6.ipu4.8%{?dist}
+Release:        6.ipu4.9%{?dist}
 Summary:        A library to support complex camera ISPs
 
 License:        LGPL-2.1-or-later
@@ -15,6 +15,7 @@ Patch3:         2004-simple-ipa-gc2355-gc5005-tuning-and-properties.patch
 Patch4:         2005-simple-pipeline-drop-error-frames.patch
 Patch5:         2006-simple-ipa-initial-isp-params.patch
 Patch6:         2007-simple-isp-unpadded-24bit-stride.patch
+Patch7:         2008-simple-pipeline-skip-packed-bayer-duplicate.patch
 
 BuildRequires:  gcc-c++
 BuildRequires:  meson
@@ -118,6 +119,8 @@ install -D -m 644 %SOURCE1 %{buildroot}%{_udevrulesdir}/70-libcamera.rules
 %{_bindir}/libcamera-bug-report
 
 %changelog
+* Wed Dec 23 2026 Local <local@localhost> - 0.7.2-6.ipu4.9
+- Skip packed Bayer duplicate pipeline configs so advertised sizes match validated output
 * Wed Dec 23 2026 Local <local@localhost> - 0.7.2-6.ipu4.8
 - Use an unpadded stride for 24-bit RGB software ISP output
 * Mon Dec 21 2026 Local <local@localhost> - 0.7.2-6.ipu4.7

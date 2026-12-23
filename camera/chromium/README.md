@@ -18,10 +18,12 @@ hardware-acceleration flags stay untouched. Fully quit all Chromium
 windows/background processes and reopen Chromium. The first camera use may
 show the KDE camera permission dialog; allow it.
 
-Google Meet needs libcamera `6.ipu4.8` or newer: its WebRTC PipeWire camera
-backend assumes an unpadded `width * 3` RGB24 stride, so older libcamera
-builds with 8-byte-aligned rows produced diagonally sheared video in Meet
-while simple camera previews could look fine.
+Google Meet needs libcamera `6.ipu4.9` or newer. Older builds had two
+problems: 24-bit RGB rows were padded to an 8-byte stride, and PipeWire
+advertised a phantom 1592x1200 size while the IPU4 simple pipeline actually
+produced 1596x1200. Both made Chromium read the camera buffer with the wrong
+width/stride and show diagonally sheared/striped video in Meet while simple
+camera previews could look fine.
 
 V4L2-only applications (Zoom, etc.) should still select `Acer_Front` or
 `Acer_Back`; never pick the raw `Intel IPU4 ISYS Capture` entries.
