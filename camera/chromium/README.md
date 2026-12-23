@@ -12,10 +12,16 @@ from WirePlumber:
 sudo ./camera/chromium/enable-pipewire-camera.sh
 ```
 
-This adds `WebRtcPipeWireCamera` to `ENABLE_FEATURES` and the stable video flags (`--disable-gpu-memory-buffer-video-frames --disable-accelerated-video-encode`) to
-`/etc/chromium/chromium.conf` (a timestamped backup is kept). Fully quit all
-Chromium windows/background processes and reopen Chromium. The first camera
-use may show the KDE camera permission dialog; allow it.
+This adds only `WebRtcPipeWireCamera` to `ENABLE_FEATURES` in
+`/etc/chromium/chromium.conf` (a timestamped backup is kept); Fedora's
+hardware-acceleration flags stay untouched. Fully quit all Chromium
+windows/background processes and reopen Chromium. The first camera use may
+show the KDE camera permission dialog; allow it.
+
+Google Meet needs libcamera `6.ipu4.8` or newer: its WebRTC PipeWire camera
+backend assumes an unpadded `width * 3` RGB24 stride, so older libcamera
+builds with 8-byte-aligned rows produced diagonally sheared video in Meet
+while simple camera previews could look fine.
 
 V4L2-only applications (Zoom, etc.) should still select `Acer_Front` or
 `Acer_Back`; never pick the raw `Intel IPU4 ISYS Capture` entries.

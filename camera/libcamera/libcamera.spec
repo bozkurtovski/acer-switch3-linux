@@ -1,6 +1,6 @@
 Name:           libcamera
 Version:        0.7.2
-Release:        6.ipu4.7%{?dist}
+Release:        6.ipu4.8%{?dist}
 Summary:        A library to support complex camera ISPs
 
 License:        LGPL-2.1-or-later
@@ -14,6 +14,7 @@ Patch2:         2003-simple-pipeline-output-full-size.patch
 Patch3:         2004-simple-ipa-gc2355-gc5005-tuning-and-properties.patch
 Patch4:         2005-simple-pipeline-drop-error-frames.patch
 Patch5:         2006-simple-ipa-initial-isp-params.patch
+Patch6:         2007-simple-isp-unpadded-24bit-stride.patch
 
 BuildRequires:  gcc-c++
 BuildRequires:  meson
@@ -117,6 +118,8 @@ install -D -m 644 %SOURCE1 %{buildroot}%{_udevrulesdir}/70-libcamera.rules
 %{_bindir}/libcamera-bug-report
 
 %changelog
+* Wed Dec 23 2026 Local <local@localhost> - 0.7.2-6.ipu4.8
+- Use an unpadded stride for 24-bit RGB software ISP output
 * Mon Dec 21 2026 Local <local@localhost> - 0.7.2-6.ipu4.7
 - Drop the first IPU4 GC2355/GC5005 frames while the sensor and CSI-2 link settle
 * Mon Dec 21 2026 Local <local@localhost> - 0.7.2-6.ipu4.6
