@@ -26,3 +26,18 @@ while simple camera previews could look fine.
 V4L2-only applications (Zoom, etc.) should still select `Acer_Front` or
 `Acer_Back`; never pick the raw `Intel IPU4 ISYS Capture` entries.
 
+## Performance settings for the 4 GB / Apollo Lake tablet
+
+`/etc/chromium/chromium.conf` keeps hardware acceleration enabled and adds:
+
+- `--enable-gpu-rasterization --enable-zero-copy`
+- `--enable-gpu-memory-buffer-video-frames`
+- `--enable-accelerated-video-decode`
+- `VaapiIgnoreDriverChecks,UseMultiPlaneFormatForHardwareVideo` for Intel VAAPI
+
+Heavy background features (`MediaRouter` Cast discovery, `OptimizationHints`,
+and the AI/Compose features) are disabled. Memory Saver is enabled through
+`/etc/chromium/policies/managed/acer-switch3-performance.json`
+(`HighEfficiencyModeEnabled` and `HardwareAccelerationModeEnabled`). Fully
+quit and reopen Chromium after changing these settings.
+
