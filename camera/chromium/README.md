@@ -20,7 +20,3 @@ use may show the KDE camera permission dialog; allow it.
 V4L2-only applications (Zoom, etc.) should still select `Acer_Front` or
 `Acer_Back`; never pick the raw `Intel IPU4 ISYS Capture` entries.
 
-On the Intel HD 505 / Apollo Lake GPU, Mesa/GBM zero-copy video frames and
-hardware video encoding can corrupt Google Meet previews even when the plain
-webcam test looks correct. The flags above keep video frames in system memory
-and use software encoding to avoid those artifacts.
