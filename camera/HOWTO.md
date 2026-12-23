@@ -355,6 +355,22 @@ after resume `camera stack missing after resume; reloading` followed about
 list both cameras again. If a camera app was open during suspend, close and
 reopen it after wake.
 
+### Chromium / Google Meet lists many IPU4 cameras and none work
+
+Fedora Chromium uses the V4L2 camera backend by default, so it sees all raw
+`Intel IPU4 ISYS Capture` nodes and cannot capture from them. Enable the
+PipeWire camera portal backend:
+
+```bash
+sudo ./chromium/enable-pipewire-camera.sh
+```
+
+Then completely quit and reopen Chromium. Allow the KDE camera permission
+dialog on first use; Chromium should now list only the two libcamera cameras.
+If you use a V4L2-only browser/app, select `Acer_Front` or `Acer_Back` from
+the virtual cameras instead. The virtual camera manager also handles rapid
+open/close from multiple camera scanners without crashing.
+
 ### Zoom does not see a usable camera
 
 Use `Acer_Front` or `Acer_Back`; do not select raw `Intel IPU4 ISYS Capture`

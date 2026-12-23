@@ -260,6 +260,8 @@ def main():
                    for name in CAMERAS):
             timeout = 1.0
 
+        if timeout is not None and timeout < 0:
+            timeout = 0.0
         try:
             ready, _, _ = select.select([infd], [], [], timeout)
         except InterruptedError:

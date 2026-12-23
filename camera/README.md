@@ -151,6 +151,12 @@ Builds serial RPMs from the Fedora 0.7.2 SRPM with the project patches
   of the left effects drawer to switch between the front and back cameras.
 - The Plasma tray camera indicator is visible only while a camera is active
   (Kamoso/Zoom/any PipeWire camera consumer); when idle no tray icon is shown.
+- Chromium / Google Meet: Fedora Chromium defaults to V4L2 and lists every raw
+  IPU4 capture node. Enable the PipeWire camera/portal backend with
+  `sudo ./chromium/enable-pipewire-camera.sh` (adds
+  `WebRtcPipeWireCamera` to `/etc/chromium/chromium.conf`), then fully restart
+  Chromium. It will list only the two libcamera cameras and may ask for KDE
+  camera permission once.
 
 ## Sensor timing notes
 
